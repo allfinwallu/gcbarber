@@ -1465,17 +1465,26 @@ export default function App() {
   const weeklyTrend = getWeeklyTrend();
   const maxWeeklyOmset = Math.max(...weeklyTrend.map(w => w.omset), 100000);
 
+  // Latar halaman depan: foto /bg-login.jpg (rasio 900x1612). Tinggi kotak dibuat minimal setinggi foto,
+  // sehingga foto selalu mengikuti tinggi kotak dan logo di tengah lingkaran hijau selalu pas.
+  const loginBgStyle = { backgroundImage: "url('/bg-login.jpg')", minHeight: 'max(100svh, calc(min(100vw, 28rem) * 1.791))' };
+  const centerLogo = (
+    <img
+      src={logo}
+      alt="GC Barbershop"
+      className="absolute rounded-full object-cover border-[3px] border-[#d4af37] shadow-[0_0_30px_rgba(212,175,55,0.35)]"
+      style={{ top: '50.6%', left: '50%', height: '38%', aspectRatio: '1 / 1', transform: 'translate(-50%, -50%)' }}
+    />
+  );
+
   if (!role) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center space-y-8 bg-[url('https://images.unsplash.com/photo-1585747860715-2ba37e788b70?w=800')] bg-cover bg-center bg-fixed">
-        <div className="absolute inset-0 bg-black/80 backdrop-blur-sm z-0"></div>
-        <div className="z-10 space-y-6">
-          <img src={logo} alt="Logo" className="w-48 h-48 mx-auto rounded-full object-cover border-4 border-amber-500 shadow-[0_0_30px_rgba(245,158,11,0.4)]" />
+      <div className="min-h-screen bg-[#0a0a0a]">
+      <div className="relative max-w-md mx-auto flex flex-col items-center justify-end px-6 pb-14 text-center bg-cover bg-top bg-no-repeat" style={loginBgStyle}>
+        {centerLogo}
+        <div className="relative z-10 space-y-6 w-full">
           <div>
-            <h1 className="text-3xl sm:text-4xl font-black tracking-tighter text-white mb-2 uppercase drop-shadow-lg">
-              Rekap <span className="text-amber-500">GC BANG ALL</span>
-            </h1>
-            <p className="text-neutral-300 font-medium text-sm">Sistem Kasir & Manajemen Professional</p>
+            <p className="text-amber-200/90 font-semibold text-sm drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">Sistem Kasir & Manajemen Professional</p>
             {isLoading && <p className="text-amber-500 text-xs mt-2 animate-pulse">Menghubungkan ke Database Realtime...</p>}
           </div>
           <div className="flex flex-col gap-4 w-full max-w-xs mx-auto">
@@ -1496,13 +1505,16 @@ export default function App() {
           </div>
         </div>
       </div>
+      </div>
     );
   }
 
   if (role === 'owner_login') {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-black">
-        <div className="w-full max-w-sm bg-[#141414] border border-[#262626] p-8 rounded-3xl shadow-2xl space-y-6">
+      <div className="min-h-screen bg-[#0a0a0a]">
+      <div className="relative max-w-md mx-auto flex items-end justify-center px-6 pb-12 bg-cover bg-top bg-no-repeat" style={loginBgStyle}>
+        {centerLogo}
+        <div className="relative z-10 w-full max-w-sm bg-[#141414]/90 backdrop-blur-sm border border-[#262626] p-8 rounded-3xl shadow-2xl space-y-6">
           <div className="text-center space-y-2">
             <ShieldAlert size={40} className="mx-auto text-amber-500" />
             <h2 className="text-2xl font-bold text-white">Verifikasi Owner</h2>
@@ -1526,6 +1538,7 @@ export default function App() {
             </button>
           </form>
         </div>
+      </div>
       </div>
     );
   }
