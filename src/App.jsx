@@ -5,6 +5,7 @@ import {
   Shield, UserCheck, ShieldAlert, ShoppingBag, ArrowDownRight, Printer, RefreshCw, Wallet, Download, AlertCircle, FileSpreadsheet, TrendingUp, CreditCard, Banknote, ChevronDown, ChevronUp, Receipt, HelpCircle, Phone, Lock, Eye, EyeOff, Calculator, Ticket
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
+import bgLoginData from './bgLoginData.js';
 import * as XLSX from 'xlsx';
 
 // ---- Mode offline: antrean kirim + cache data di HP ----
@@ -1467,7 +1468,7 @@ export default function App() {
 
   // Latar halaman depan: foto /bg-login.jpg (rasio 900x1612). Tinggi kotak dibuat minimal setinggi foto,
   // sehingga foto selalu mengikuti tinggi kotak dan logo di tengah lingkaran hijau selalu pas.
-  const loginBgStyle = { backgroundImage: "url('/bg-login.jpg')", minHeight: 'max(100svh, calc(min(100vw, 28rem) * 1.791))' };
+  const loginBgStyle = { backgroundImage: `url("${bgLoginData}")`, backgroundColor: '#0b1f1a', minHeight: 'max(100svh, calc(min(100vw, 28rem) * 1.791))' };
   const centerLogo = (
     <img
       src={logo}
