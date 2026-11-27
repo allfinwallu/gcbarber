@@ -40,6 +40,10 @@ function MoneyInput({ value, onChange, ...props }) {
   );
 }
 // Error jaringan / server sibuk = coba lagi nanti. Error lain (ditolak server) = tandai gagal.
+// Voucher disimpan sebagai pengeluaran tunai berawalan "[NAMA] VOUCHER PELANGGAN 3x - catatan".
+const isVoucherDesc = (d) => /^\[[^\]]*\]\s*VOUCHER PELANGGAN/i.test(d || '');
+const voucherQtyOf = (d) => parseInt((/VOUCHER PELANGGAN\s*(\d+)x/i.exec(d || '') || [])[1], 10) || 1;
+const voucherNoteOf = (d) => (d || '').replace(/^\[[^\]]*\]\s*VOUCHER PELANGGAN\s*\d*x?\s*-?\s*/i, '').trim();
 const isRetryable = (res) => {
   const msg = String(res?.error?.message || '');
   const st = res?.status;
@@ -845,6 +849,9 @@ export default function App() {
     const outOwner = sum(exp.filter(e => expSpender(e) === 'OWNER'));
     const outKapster = sum(exp.filter(e => expSpender(e) !== 'OWNER'));
     const tabungan = sum(sav);
+    const vExp = exp.filter(e => isVoucherDesc(e.description));
+    const voucherCount = vExp.reduce((a, e) => a + voucherQtyOf(e.description), 0);
+    const voucherTotal = sum(vExp);
 
     const names = [...employees.map(e => e.name)];
     tx.forEach(t => { if (t.employee && !names.some(n => n.toLowerCase() === t.employee.toLowerCase())) names.push(t.employee); });
@@ -852,6 +859,8 @@ export default function App() {
       const emp = employees.find(e => e.name.toLowerCase() === name.toLowerCase());
       const etx = tx.filter(t => (t.employee || '').toLowerCase() === name.toLowerCase());
       const eexp = exp.filter(e => expSpender(e) === name.toUpperCase());
+      const evou = eexp.filter(e => isVoucherDesc(e.description));
+      const vCount = evou.reduce((a, e) => a + voucherQtyOf(e.description), 0), vTotal = sum(evou);
       const services = {}, addons = {};
       etx.forEach(t => {
         const parts = (t.service || '').split('+');
@@ -867,9 +876,9 @@ export default function App() {
       const expTunai = sum(eexp.filter(e => expMethod(e) === 'Tunai')), expQris = sum(eexp.filter(e => expMethod(e) === 'QRIS'));
       const ratio = emp ? emp.ratio : '-';
       const pct = emp ? (parseFloat((emp.ratio || '').split('/')[0]) || 60) : 0;
-      return { name, count: etx.length, services, addons, tunai, qris, omset: tunai + qris, expTunai, expQris, expTotal: expTunai + expQris, ratio, share: ((tunai + qris) * pct) / 100 };
+      return { name, count: etx.length, services, addons, tunai, qris, omset: tunai + qris, expTunai, expQris, expTotal: expTunai + expQris, vCount, vTotal, ratio, share: ((tunai + qris) * pct) / 100 };
     }).filter(k => k.count > 0 || k.expTotal > 0 || employees.some(e => e.name.toLowerCase() === k.name.toLowerCase() && e.active));
-    return { tx, exp, sav, inT, inQ, outT, outQ, outOwner, outKapster, tabungan, perKapster };
+    return { tx, exp, sav, inT, inQ, outT, outQ, outOwner, outKapster, tabungan, voucherCount, voucherTotal, vExp, perKapster };
   };
 
   const fmtCounts = (obj, plus) => Object.entries(obj).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([n, q]) => `${plus ? '+ ' : ''}${n} ${q}x`).join(', ');
@@ -890,13 +899,15 @@ export default function App() {
       {},
       { "Keterangan": "Pengeluaran oleh Owner", "Tunai": '', "QRIS": '', "Total": r.outOwner },
       { "Keterangan": "Pengeluaran oleh Kapster", "Tunai": '', "QRIS": '', "Total": r.outKapster },
+      { "Keterangan": "Voucher pelanggan (jumlah voucher)", "Tunai": '', "QRIS": '', "Total": r.voucherCount },
+      { "Keterangan": "Voucher pelanggan (total tunai, sudah termasuk di Pengeluaran)", "Tunai": r.voucherTotal, "QRIS": '', "Total": r.voucherTotal },
       {},
       { "Keterangan": "Tabungan Ruko (setoran periode ini)", "Tunai": '', "QRIS": '', "Total": r.tabungan },
       { "Keterangan": "Sisa Tunai (tunai - pengeluaran tunai - tabungan)", "Tunai": r.inT - r.outT - r.tabungan, "QRIS": '', "Total": '' },
       { "Keterangan": "Jumlah transaksi (kepala)", "Tunai": '', "QRIS": '', "Total": r.tx.length },
     ];
     const wsRingkasan = XLSX.utils.json_to_sheet(ringkasan);
-    wsRingkasan['!cols'] = [{ wch: 52 }, { wch: 16 }, { wch: 16 }, { wch: 18 }];
+    wsRingkasan['!cols'] = [{ wch: 64 }, { wch: 16 }, { wch: 16 }, { wch: 18 }];
 
     // Sheet 2: Per Kapster
     const perK = r.perKapster.map(k => ({
@@ -910,6 +921,8 @@ export default function App() {
       "Pengeluaran Tunai": k.expTunai,
       "Pengeluaran QRIS": k.expQris,
       "Total Pengeluaran": k.expTotal,
+      "Voucher (jumlah)": k.vCount,
+      "Voucher (Rp, termasuk di pengeluaran)": k.vTotal,
       "Bersih": k.omset - k.expTotal,
       "Skema": k.ratio,
       "Estimasi Bagi Hasil": k.share,
@@ -919,9 +932,10 @@ export default function App() {
       "Kapster": "TOTAL", "Jumlah Kepala": r.tx.length, "Pendapatan Tunai": r.inT, "Pendapatan QRIS": r.inQ, "Total Omset": totalIn,
       "Pengeluaran Tunai": r.perKapster.reduce((a, k) => a + k.expTunai, 0), "Pengeluaran QRIS": r.perKapster.reduce((a, k) => a + k.expQris, 0),
       "Total Pengeluaran": r.perKapster.reduce((a, k) => a + k.expTotal, 0),
+      "Voucher (jumlah)": r.voucherCount, "Voucher (Rp, termasuk di pengeluaran)": r.voucherTotal,
     });
     const wsPerK = XLSX.utils.json_to_sheet(perK);
-    wsPerK['!cols'] = [{ wch: 14 }, { wch: 14 }, { wch: 40 }, { wch: 30 }, ...Array(9).fill({ wch: 18 })];
+    wsPerK['!cols'] = [{ wch: 14 }, { wch: 14 }, { wch: 40 }, { wch: 30 }, ...Array(11).fill({ wch: 18 })];
 
     // Sheet 3: Rincian Layanan (kapster x layanan x jumlah)
     const layanan = [];
@@ -949,6 +963,15 @@ export default function App() {
     expData.push({});
     expData.push({ "Tanggal": "TOTAL PENGELUARAN", "Nominal": totalOut });
 
+    const vouData = r.vExp.map(e => ({
+      "Tanggal": e.date, "Jam": e.expense_time || '-', "Kapster": expSpender(e), "Jumlah Voucher": voucherQtyOf(e.description),
+      "Catatan": voucherNoteOf(e.description) || '-', "Nominal (tunai)": e.amount
+    }));
+    if (vouData.length === 0) vouData.push({ "Tanggal": '-', "Jam": '-', "Kapster": '-', "Jumlah Voucher": 0, "Catatan": 'Tidak ada voucher pada periode ini', "Nominal (tunai)": 0 });
+    else { vouData.push({}); vouData.push({ "Tanggal": "TOTAL VOUCHER", "Jumlah Voucher": r.voucherCount, "Nominal (tunai)": r.voucherTotal }); }
+    const wsVou = XLSX.utils.json_to_sheet(vouData);
+    wsVou['!cols'] = [{ wch: 16 }, { wch: 8 }, { wch: 14 }, { wch: 16 }, { wch: 36 }, { wch: 16 }];
+
     const savData = r.sav.map(x => ({ "Tanggal": x.date, "Nama": x.saver_name || "Umum", "Nominal": x.amount }));
     savData.push({});
     savData.push({ "Tanggal": "TOTAL SETORAN PERIODE", "Nominal": r.tabungan });
@@ -961,6 +984,7 @@ export default function App() {
     XLSX.utils.book_append_sheet(wb, wsLayanan, "Rincian Layanan");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(txData), "Transaksi");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(expData), "Pengeluaran");
+    XLSX.utils.book_append_sheet(wb, wsVou, "Voucher");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(savData), "Tabungan");
 
     XLSX.writeFile(wb, `Laporan_RekapGCBangAll_${exportRange}_${selectedDate}.xlsx`);
@@ -978,6 +1002,7 @@ export default function App() {
     m += `📉 *PENGELUARAN*\n`;
     m += `• Tunai: ${rp(r.outT)}\n• QRIS: ${rp(r.outQ)}\n• Total: ${rp(totalOut)}\n`;
     m += `• Owner: ${rp(r.outOwner)} | Kapster: ${rp(r.outKapster)}\n`;
+    m += `🎟️ *VOUCHER*: ${r.voucherCount} voucher = ${rp(r.voucherTotal)} (tunai, sudah termasuk pengeluaran)\n`;
     m += `✅ *PENDAPATAN BERSIH: ${rp(totalIn - totalOut)}*\n`;
     m += `• Bersih Tunai: ${rp(r.inT - r.outT)}\n• Bersih QRIS: ${rp(r.inQ - r.outQ)}\n`;
     m += `🏦 Tabungan Ruko (setoran): ${rp(r.tabungan)}\n`;
@@ -989,6 +1014,7 @@ export default function App() {
       if (det) m += `   ${det}${ad ? ', ' + ad : ''}\n`;
       m += `   Tunai ${rp(k.tunai)} | QRIS ${rp(k.qris)}\n`;
       if (k.expTotal > 0) m += `   Pengeluaran ${rp(k.expTotal)}\n`;
+      if (k.vCount > 0) m += `   Voucher ${k.vCount}x = ${rp(k.vTotal)}\n`;
     });
 
     window.open(`https://wa.me/?text=${encodeURIComponent(m)}`, '_blank');
@@ -1056,9 +1082,9 @@ export default function App() {
   };
   // Metode bayar pengeluaran: awalan [NAMA|QRIS] = QRIS; selain itu (termasuk data lama) = Tunai
   const expMethod = (e) => (/^\[[^\]]*\|QRIS\]/i.test(e.description || '') ? 'QRIS' : 'Tunai');
-  const isVoucherExp = (e) => /^\[[^\]]*\]\s*VOUCHER PELANGGAN/i.test(e.description || '');
+  const isVoucherExp = (e) => isVoucherDesc(e.description);
   const todayVoucherExps = todayExpenses.filter(isVoucherExp);
-  const todayVoucherCount = todayVoucherExps.reduce((sum, e) => sum + (parseInt((/VOUCHER PELANGGAN\s*(\d+)x/i.exec(e.description || '') || [])[1], 10) || 1), 0);
+  const todayVoucherCount = todayVoucherExps.reduce((sum, e) => sum + voucherQtyOf(e.description), 0);
   const todayVoucherTotal = todayVoucherExps.reduce((sum, e) => sum + e.amount, 0);
   const expText = (e) =>(e.description || '').replace(/^\[([^\]|]+)\|QRIS\]/i, '[$1]');
   const todayExpTunai = todayExpenses.filter(e => expMethod(e) === 'Tunai').reduce((sum, e) => sum + e.amount, 0);
