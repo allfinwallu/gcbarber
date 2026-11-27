@@ -81,7 +81,10 @@ export default function App() {
   };
   const transactions = [...pendingRows('transactions', transactionsSrv), ...transactionsSrv];
   const expenses = [...pendingRows('expenses', expensesSrv), ...expensesSrv];
-  const savings = [...pendingRows('savings', savingsSrv), ...savingsSrv];
+  // savingsAll = setoran (nominal +) dan pengambilan tabungan oleh owner (nominal -).
+  // `savings` hanya setoran, dipakai untuk rekap harian / laci kapster. Pengambilan hanya mengurangi TOTAL TERKUMPUL.
+  const savingsAll = [...pendingRows('savings', savingsSrv), ...savingsSrv];
+  const savings = savingsAll.filter(s => Number(s.amount) > 0);
   const [deletedLog, setDeletedLog] = useState([]); // log transaksi yang dihapus (tabel deleted_transactions)
 
   // Pengaman klik ganda: selama satu simpanan masih dikirim, tekanan berikutnya diabaikan
@@ -473,8 +476,31 @@ export default function App() {
     else alert('Detail menabung berhasil ditambahkan!');
   };
 
+  // Owner mengambil uang dari tabungan (darurat dll). Dicatat sebagai baris bernilai minus supaya riwayat tetap ada.
+  const handleWithdrawSavingRaw = async (e) => {
+    e.preventDefault();
+    if (role !== 'owner') return;
+    const formEl = e.target;
+    const amount = angkaDariInput(formEl.withdrawAmount.value);
+    if (!amount) return;
+    if (amount > totalTabungan) {
+      alert(`Nominal melebihi tabungan terkumpul (Rp ${totalTabungan.toLocaleString()}).`);
+      return;
+    }
+    const reason = (formEl.withdrawReason?.value || '').trim();
+    if (!window.confirm(`Ambil Rp ${amount.toLocaleString()} dari tabungan?\nTotal terkumpul akan menjadi Rp ${(totalTabungan - amount).toLocaleString()}.`)) return;
+    const row = { date: transactionDate, amount: -amount, saver_name: reason ? `Diambil: ${reason}` : 'Diambil' };
+    const res = await sendOrQueue('savings', [row]);
+    formEl.reset();
+    if (res.failedMsg) {
+      if (/check|constraint|violates/i.test(res.failedMsg)) alert('Database menolak nominal minus.\nJalankan SQL ini sekali di Supabase (SQL Editor), lalu ketuk bar kuning > Kirim sekarang:\n\nalter table savings drop constraint if exists savings_amount_check;');
+      else alert('Pengambilan belum bisa dikirim: ' + res.failedMsg + '\nData aman di antrean HP.');
+    } else if (res.pending) alert('✓ Pengambilan tersimpan di HP. Akan terkirim otomatis saat sinyal kembali.');
+    else alert('Pengambilan tabungan berhasil dicatat. Total terkumpul sudah berkurang.');
+  };
+
   const handleDeleteSaving = async (sv) => {
-    if (!window.confirm(`Hapus setoran tabungan Rp ${sv.amount.toLocaleString()} (${sv.date})?`)) return;
+    if (!window.confirm(sv.amount < 0 ? `Batalkan pengambilan tabungan Rp ${Math.abs(sv.amount).toLocaleString()} (${sv.date})? Total terkumpul akan bertambah lagi.` : `Hapus setoran tabungan Rp ${sv.amount.toLocaleString()} (${sv.date})?`)) return;
     if (String(sv.id).startsWith('local-')) { dequeue(sv.client_id); return; }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { alert('Sedang offline. Menghapus data yang sudah terkirim butuh internet.'); return; }
     const { error } = await supabase.from('savings').delete().eq('id', sv.id);
@@ -641,6 +667,7 @@ export default function App() {
   }, [role]);
   const handleAddExpense = guarded(handleAddExpenseRaw);
   const handleAddSaving = guarded(handleAddSavingRaw);
+  const handleWithdrawSaving = guarded(handleWithdrawSavingRaw);
 
   const handleAddService = async (e) => {
     e.preventDefault();
@@ -965,7 +992,8 @@ export default function App() {
   const totalQris = todayTransactions.filter(t => t.payment_method === 'QRIS').reduce((sum, t) => sum + t.amount, 0);
 
   const targetTabungan = 10000000;
-  const totalTabungan = savings.reduce((sum, s) => sum + s.amount, 0);
+  const totalTabungan = savingsAll.reduce((sum, s) => sum + s.amount, 0); // setoran dikurangi pengambilan
+  const totalDiambil = savingsAll.filter(s => s.amount < 0).reduce((sum, s) => sum + Math.abs(s.amount), 0);
   const sisaTabungan = Math.max(targetTabungan - totalTabungan, 0);
   const progressTabungan = Math.min((totalTabungan / targetTabungan) * 100, 100);
 
@@ -2615,6 +2643,17 @@ export default function App() {
                   </div>
                 </div>
 
+                <form onSubmit={handleWithdrawSaving} className="bg-[#141414] border border-red-500/30 rounded-2xl p-5 shadow-xl space-y-3">
+                  <h3 className="text-sm font-bold text-red-400 flex items-center gap-2"><ArrowDownRight size={16} /> Ambil Tabungan (Owner)</h3>
+                  <p className="text-[11px] text-neutral-400">Dipakai kalau tabungan terpaksa diambil (darurat). Total terkumpul otomatis berkurang dan tercatat di riwayat.</p>
+                  <MoneyInput name="withdrawAmount" placeholder="Nominal yang diambil (Rp)" className="w-full bg-black border border-neutral-800 rounded-xl p-3 text-xs text-white outline-none" required />
+                  <input name="withdrawReason" type="text" placeholder="Alasan (contoh: darurat)" className="w-full bg-black border border-neutral-800 rounded-xl p-3 text-xs text-white outline-none" />
+                  <button type="submit" disabled={busy} className="w-full py-3 bg-red-500 text-white font-extrabold rounded-xl text-xs hover:bg-red-400 transition disabled:opacity-50">
+                    − Ambil dari Tabungan
+                  </button>
+                  {totalDiambil > 0 && <p className="text-[10px] text-neutral-500">Total yang sudah diambil sejauh ini: Rp {totalDiambil.toLocaleString()}</p>}
+                </form>
+
                 <div className="bg-[#141414] border border-amber-500/30 rounded-2xl p-5 shadow-xl space-y-3">
                   <h3 className="text-sm font-bold text-amber-400 flex items-center gap-2"><Calendar size={16} /> Kalkulasi Nabung (Senin Libur)</h3>
                   <p className="text-xs text-neutral-300">
@@ -2639,12 +2678,14 @@ export default function App() {
 
                 <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-2">
                   <h3 className="text-sm font-bold text-white">Riwayat Setoran</h3>
-                  {savings.length === 0 && <p className="text-xs text-neutral-500">Belum ada setoran.</p>}
-                  {savings.slice(0, 30).map(sv => (
-                    <div key={sv.id} className="flex justify-between items-center bg-black border border-neutral-800 rounded-xl px-3 py-2 text-xs">
-                      <span className="text-neutral-400">{sv.date}{sv.saver_name && <b className="ml-2 text-white uppercase">{sv.saver_name}</b>}</span>
+                  {savingsAll.length === 0 && <p className="text-xs text-neutral-500">Belum ada setoran.</p>}
+                  {savingsAll.slice(0, 30).map(sv => (
+                    <div key={sv.id} className={`flex justify-between items-center bg-black border rounded-xl px-3 py-2 text-xs ${sv.amount < 0 ? 'border-red-500/40' : 'border-neutral-800'}`}>
+                      <span className="text-neutral-400">{sv.date}{sv.saver_name && <b className={`ml-2 uppercase ${sv.amount < 0 ? 'text-red-400' : 'text-white'}`}>{sv.saver_name}</b>}</span>
                       <span className="flex items-center gap-3">
-                        <b className="text-emerald-400">Rp {sv.amount.toLocaleString()}</b>
+                        {sv.amount < 0
+                          ? <b className="text-red-400">− Rp {Math.abs(sv.amount).toLocaleString()}</b>
+                          : <b className="text-emerald-400">Rp {sv.amount.toLocaleString()}</b>}
                         <button onClick={() => handleDeleteSaving(sv)} className="text-red-400"><Trash2 size={14} /></button>
                       </span>
                     </div>
