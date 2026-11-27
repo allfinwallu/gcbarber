@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Scissors, Users, DollarSign, Calendar, FileText, Settings, 
   LogOut, Plus, Minus, Trash2, Edit2, CheckCircle, Share2, Upload, 
-  Shield, UserCheck, ShieldAlert, ShoppingBag, ArrowDownRight, Printer, RefreshCw, Wallet, Download, AlertCircle, FileSpreadsheet, TrendingUp, CreditCard, Banknote, ChevronDown, ChevronUp, Receipt, HelpCircle, Phone, Lock, Eye, EyeOff, Calculator
+  Shield, UserCheck, ShieldAlert, ShoppingBag, ArrowDownRight, Printer, RefreshCw, Wallet, Download, AlertCircle, FileSpreadsheet, TrendingUp, CreditCard, Banknote, ChevronDown, ChevronUp, Receipt, HelpCircle, Phone, Lock, Eye, EyeOff, Calculator, Ticket
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import * as XLSX from 'xlsx';
@@ -137,6 +137,11 @@ export default function App() {
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseSpender, setExpenseSpender] = useState('owner'); 
   const [expensePayment, setExpensePayment] = useState('Tunai'); // 'Tunai' | 'QRIS'
+  // Voucher: pelanggan bayar pakai voucher, kapster menerima tunai Rp 10.000 per voucher dari laci.
+  const VOUCHER_FEE = 10000;
+  const [voucherName, setVoucherName] = useState('');
+  const [voucherQty, setVoucherQty] = useState('1');
+  const [voucherNote, setVoucherNote] = useState('');
   const [recapFilter, setRecapFilter] = useState('harian');
   const [showExpensesSection, setShowExpensesSection] = useState(true);
 
@@ -666,6 +671,33 @@ export default function App() {
     return () => window.removeEventListener('pointerdown', onFirstTap);
   }, [role]);
   const handleAddExpense = guarded(handleAddExpenseRaw);
+
+  // Laporan voucher: disimpan sebagai pengeluaran TUNAI atas nama kapster (awalan "VOUCHER PELANGGAN"),
+  // sehingga otomatis mengurangi uang tunai di laci kapster itu pada tanggal tersebut.
+  const handleAddVoucherRaw = async (e) => {
+    e.preventDefault();
+    const qty = parseInt(voucherQty, 10);
+    const name = (voucherName || selectedEmployee || '').trim();
+    if (!name) { alert('Pilih nama kapster dulu.'); return; }
+    if (!qty || qty < 1 || qty > 50) { alert('Jumlah voucher harus 1 sampai 50.'); return; }
+    const total = qty * VOUCHER_FEE;
+    if (!window.confirm(`Catat ${qty} voucher atas nama ${name.toUpperCase()}?\nTunai ${name.toUpperCase()} berkurang Rp ${total.toLocaleString('id-ID')}.`)) return;
+    const currentTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    const note = voucherNote.trim();
+    const newExp = {
+      date: transactionDate,
+      description: `[${name.toUpperCase()}] VOUCHER PELANGGAN ${qty}x${note ? ' - ' + note : ''}`,
+      amount: total,
+      expense_time: currentTime,
+    };
+    const res = await sendOrQueue('expenses', [newExp]);
+    setVoucherQty('1');
+    setVoucherNote('');
+    if (res.failedMsg) alert('Laporan voucher belum bisa dikirim: ' + res.failedMsg + '\nData aman di antrean HP. Ketuk bar kuning di atas untuk melihat.');
+    else if (res.pending) alert(`✓ Voucher tersimpan di HP pukul ${currentTime}. Akan terkirim otomatis saat sinyal kembali.`);
+    else alert(`Voucher berhasil dilaporkan pukul ${currentTime}. Tunai berkurang Rp ${total.toLocaleString('id-ID')}.`);
+  };
+  const handleAddVoucher = guarded(handleAddVoucherRaw);
   const handleAddSaving = guarded(handleAddSavingRaw);
   const handleWithdrawSaving = guarded(handleWithdrawSavingRaw);
 
@@ -1023,7 +1055,11 @@ export default function App() {
   };
   // Metode bayar pengeluaran: awalan [NAMA|QRIS] = QRIS; selain itu (termasuk data lama) = Tunai
   const expMethod = (e) => (/^\[[^\]]*\|QRIS\]/i.test(e.description || '') ? 'QRIS' : 'Tunai');
-  const expText = (e) => (e.description || '').replace(/^\[([^\]|]+)\|QRIS\]/i, '[$1]');
+  const isVoucherExp = (e) => /^\[[^\]]*\]\s*VOUCHER PELANGGAN/i.test(e.description || '');
+  const todayVoucherExps = todayExpenses.filter(isVoucherExp);
+  const todayVoucherCount = todayVoucherExps.reduce((sum, e) => sum + (parseInt((/VOUCHER PELANGGAN\s*(\d+)x/i.exec(e.description || '') || [])[1], 10) || 1), 0);
+  const todayVoucherTotal = todayVoucherExps.reduce((sum, e) => sum + e.amount, 0);
+  const expText = (e) =>(e.description || '').replace(/^\[([^\]|]+)\|QRIS\]/i, '[$1]');
   const todayExpTunai = todayExpenses.filter(e => expMethod(e) === 'Tunai').reduce((sum, e) => sum + e.amount, 0);
   const cashInDrawer = totalTunai - todayExpTunai;
   const expInRange = (e, type, refStr) => {
@@ -1581,7 +1617,7 @@ export default function App() {
         {/* ========================================================= */}
         {activeTab === 'pos' && role === 'karyawan' && (
           <div className="space-y-6">
-            <div className="grid grid-cols-4 gap-1.5 bg-[#141414] p-1.5 rounded-2xl border border-[#262626]">
+            <div className="grid grid-cols-5 gap-1 bg-[#141414] p-1.5 rounded-2xl border border-[#262626]">
               <button 
                 onClick={() => setEmployeeSubTab('transaksi')}
                 className={`py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1 transition ${employeeSubTab === 'transaksi' ? 'bg-white text-black shadow-lg' : 'text-neutral-400 hover:text-white'}`}
@@ -1605,6 +1641,12 @@ export default function App() {
                 className={`py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1 transition ${employeeSubTab === 'nabung' ? 'bg-emerald-500 text-black shadow-lg' : 'text-neutral-400 hover:text-white'}`}
               >
                 <Banknote size={14} /> Nabung
+              </button>
+              <button
+                onClick={() => { setEmployeeSubTab('voucher'); if (!voucherName) setVoucherName(selectedEmployee); }}
+                className={`py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1 transition ${employeeSubTab === 'voucher' ? 'bg-sky-500 text-black shadow-lg' : 'text-neutral-400 hover:text-white'}`}
+              >
+                <Ticket size={14} /> Voucher
               </button>
             </div>
 
@@ -1931,6 +1973,93 @@ export default function App() {
                       <span className="font-bold text-emerald-400">Rp {sv.amount.toLocaleString()}</span>
                     </div>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {employeeSubTab === 'voucher' && (
+              <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-5">
+                <div className="flex justify-between items-center">
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Ticket size={16} className="text-sky-400" /> Laporan Voucher
+                  </h3>
+                  <span className="text-xs font-bold text-sky-400 bg-sky-500/10 px-3 py-1 rounded-full">
+                    {todayVoucherCount} voucher
+                  </span>
+                </div>
+                <p className="text-[11px] text-neutral-400">
+                  Isi ini kalau pelanggan membayar pakai voucher. Kapster menerima tunai Rp {VOUCHER_FEE.toLocaleString('id-ID')} per voucher, jadi uang tunai di laci kapster otomatis berkurang.
+                </p>
+
+                <form onSubmit={handleAddVoucher} className="space-y-3 bg-black p-4 rounded-xl border border-neutral-800">
+                  <p className="text-xs font-bold text-sky-400">Catat Voucher Baru ({transactionDate})</p>
+                  <div>
+                    <label className="block text-[11px] text-neutral-400 mb-1">Kapster yang Melayani</label>
+                    <select
+                      value={voucherName}
+                      onChange={(e) => setVoucherName(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-2.5 text-xs text-white outline-none capitalize"
+                    >
+                      {employees.map(emp => (
+                        <option key={emp.name} value={emp.name}>{emp.name.toUpperCase()}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-neutral-400 mb-1">Jumlah Voucher</label>
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => setVoucherQty(String(Math.max(1, (parseInt(voucherQty, 10) || 1) - 1)))}
+                        className="w-10 h-10 bg-neutral-900 border border-neutral-700 rounded-xl text-white font-black">−</button>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={voucherQty}
+                        onChange={(e) => setVoucherQty(digitsOnly(e.target.value).slice(0, 2))}
+                        className="flex-1 bg-neutral-900 border border-neutral-700 rounded-xl p-2.5 text-center text-sm font-black text-white outline-none"
+                      />
+                      <button type="button" onClick={() => setVoucherQty(String(Math.min(50, (parseInt(voucherQty, 10) || 0) + 1)))}
+                        className="w-10 h-10 bg-neutral-900 border border-neutral-700 rounded-xl text-white font-black">+</button>
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Kode / keterangan voucher (boleh dikosongkan)"
+                    value={voucherNote}
+                    onChange={(e) => setVoucherNote(e.target.value)}
+                    className="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-2.5 text-xs text-white outline-none"
+                  />
+                  <div className="flex justify-between items-center bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2 text-xs">
+                    <span className="text-neutral-400">Tunai kapster berkurang</span>
+                    <b className="text-red-400">− Rp {((parseInt(voucherQty, 10) || 0) * VOUCHER_FEE).toLocaleString('id-ID')}</b>
+                  </div>
+                  <button type="submit" disabled={busy} className="w-full py-3 bg-sky-500/20 text-sky-400 font-bold rounded-xl border border-sky-500/30 hover:bg-sky-500/30 transition text-xs disabled:opacity-60">
+                    + Simpan Laporan Voucher
+                  </button>
+                </form>
+
+                <div className="space-y-3 pt-2">
+                  <div className="flex justify-between items-center">
+                    <h4 className="text-xs font-bold text-neutral-300">Voucher Tanggal: {transactionDate}</h4>
+                    {todayVoucherTotal > 0 && <span className="text-[11px] font-bold text-red-400">Total − Rp {todayVoucherTotal.toLocaleString('id-ID')}</span>}
+                  </div>
+                  {todayVoucherExps.length === 0 ? (
+                    <p className="text-xs text-neutral-500 py-4 text-center">Belum ada voucher pada tanggal ini.</p>
+                  ) : (
+                    todayVoucherExps.map(e => (
+                      <div key={e.id} className="p-3.5 bg-neutral-900 rounded-xl flex justify-between items-center text-xs border border-neutral-800">
+                        <div className="space-y-1">
+                          <p className="font-bold text-white">{expText(e)}</p>
+                          <p className="text-[10px] text-neutral-400 font-mono">Jam: {e.expense_time || '-'}</p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="font-black text-red-400">- Rp {e.amount.toLocaleString('id-ID')}</span>
+                          <button onClick={() => handleDeleteExpense(e)} className="p-1.5 bg-red-500/20 text-red-400 rounded-lg">
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             )}
