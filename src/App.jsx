@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
-  Scissors, Users, DollarSign, Calendar, FileText, Settings, 
+  Bot, Scissors, Users, DollarSign, Calendar, FileText, Settings, 
   LogOut, Plus, Minus, Trash2, Edit2, CheckCircle, Share2, Upload, 
   Shield, UserCheck, ShieldAlert, ShoppingBag, ArrowDownRight, Printer, RefreshCw, Wallet, Download, AlertCircle, FileSpreadsheet, TrendingUp, CreditCard, Banknote, ChevronDown, ChevronUp, Receipt, HelpCircle, Phone, Lock, Eye, EyeOff, Calculator, Ticket
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import AiChat from './AiChat';
+import KantorAI from './KantorAI';
 import bgLoginData from './bgLoginData.js';
 import * as XLSX from 'xlsx';
 
@@ -105,6 +106,7 @@ export default function App() {
 
   // Kalkulator (tombol melayang, tersedia untuk owner & kapster)
   const [showCalc, setShowCalc] = useState(false);
+  const [showOffice, setShowOffice] = useState(false);
   const [calcDisplay, setCalcDisplay] = useState('0');
   const [calcPrev, setCalcPrev] = useState(null);
   const [calcOp, setCalcOp] = useState(null);
@@ -3263,14 +3265,36 @@ export default function App() {
 
       </main>
 
-      {/* ASISTEN AI (tombol melayang kiri bawah) */}
+      {/* ASISTEN AI + KANTOR AI */}
       {(role === 'owner' || role === 'karyawan') && (
-        <AiChat
-          role={role}
-          pin={verifiedPin}
-          me={role === 'karyawan' ? selectedEmployee : ''}
-          onSaved={fetchData}
-        />
+        <>
+          {!showOffice && (
+            <AiChat
+              role={role}
+              pin={verifiedPin}
+              me={role === 'karyawan' ? selectedEmployee : ''}
+              onSaved={fetchData}
+            />
+          )}
+          {!showOffice && (
+            <button
+              onClick={() => setShowOffice(true)}
+              aria-label="Kantor AI"
+              className="fixed right-4 bottom-[9.5rem] z-[60] w-11 h-11 rounded-full bg-sky-500 text-black shadow-xl flex items-center justify-center"
+            >
+              <Bot size={22} />
+            </button>
+          )}
+          {showOffice && (
+            <KantorAI
+              role={role}
+              pin={verifiedPin}
+              me={role === 'karyawan' ? selectedEmployee : ''}
+              onSaved={fetchData}
+              onClose={() => setShowOffice(false)}
+            />
+          )}
+        </>
       )}
 
       {/* KALKULATOR (tombol melayang) */}
