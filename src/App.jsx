@@ -5,6 +5,7 @@ import {
   Shield, UserCheck, ShieldAlert, ShoppingBag, ArrowDownRight, Printer, RefreshCw, Wallet, Download, AlertCircle, FileSpreadsheet, TrendingUp, CreditCard, Banknote, ChevronDown, ChevronUp, Receipt, HelpCircle, Phone, Lock, Eye, EyeOff, Calculator, Ticket
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
+import AiChat from './AiChat';
 import bgLoginData from './bgLoginData.js';
 import * as XLSX from 'xlsx';
 
@@ -3261,6 +3262,16 @@ export default function App() {
         )}
 
       </main>
+
+      {/* ASISTEN AI (tombol melayang kiri bawah) */}
+      {(role === 'owner' || role === 'karyawan') && (
+        <AiChat
+          role={role}
+          pin={verifiedPin}
+          me={role === 'karyawan' ? selectedEmployee : ''}
+          onSaved={fetchData}
+        />
+      )}
 
       {/* KALKULATOR (tombol melayang) */}
       {role && (
