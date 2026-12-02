@@ -1,5 +1,8 @@
 {
   "appId": "com.gcbarber.kasir",
   "appName": "GC Barber Kasir",
-  "webDir": "dist"
+  "webDir": "dist",
+  "server": {
+    "url": "https://rgcv462.vercel.app"
+  }
 }
