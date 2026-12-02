@@ -7,7 +7,6 @@ import {
 import { supabase } from './supabaseClient';
 import AiChat from './AiChat';
 import KantorAI from './KantorAI';
-import bgLoginData from './bgLoginData.js';
 import * as XLSX from 'xlsx';
 
 // ---- Mode offline: antrean kirim + cache data di HP ----
@@ -53,7 +52,8 @@ const isRetryable = (res) => {
 };
 
 export default function App() {
-  const [role, setRole] = useState(null); 
+  const [role, setRole] = useState('karyawan'); // langsung masuk dashboard kapster; owner lewat tombol di header + PIN
+  const [showOwnerPin, setShowOwnerPin] = useState(false);
   const [activeTab, setActiveTab] = useState('pos'); // owner bottom nav: 'pos' (Hari Ini), 'kas' (Kas), 'gaji' (Gaji), 'recap' (Rekap), 'setting' (Setting)
   const [ownerPinInput, setOwnerPinInput] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -818,6 +818,8 @@ export default function App() {
       } else if (data === true) {
         setVerifiedPin(ownerPinInput);
         setOwnerPinInput('');
+        setShowOwnerPin(false);
+        setShowOffice(false);
         setRole('owner');
         setActiveTab('pos');
         fetchSettings();
@@ -1495,120 +1497,91 @@ export default function App() {
   const weeklyTrend = getWeeklyTrend();
   const maxWeeklyOmset = Math.max(...weeklyTrend.map(w => w.omset), 100000);
 
-  // Latar halaman depan: foto /bg-login.jpg (rasio 900x1612). Tinggi kotak dibuat minimal setinggi foto,
-  // sehingga foto selalu mengikuti tinggi kotak dan logo di tengah lingkaran hijau selalu pas.
-  const loginBgStyle = { backgroundImage: `url("${bgLoginData}")`, backgroundColor: '#0b1f1a', minHeight: 'max(100svh, calc(min(100vw, 28rem) * 1.791))' };
-  const centerLogo = (
-    <img
-      src={logo}
-      alt="GC Barbershop"
-      className="absolute rounded-full object-cover border-[3px] border-[#d4af37] shadow-[0_0_30px_rgba(212,175,55,0.35)]"
-      style={{ top: '50.6%', left: '50%', height: '38%', aspectRatio: '1 / 1', transform: 'translate(-50%, -50%)' }}
-    />
-  );
-
-  if (!role) {
-    return (
-      <div className="min-h-screen bg-[#0a0a0a]">
-      <div className="relative max-w-md mx-auto flex flex-col items-center justify-end px-6 pb-14 text-center bg-cover bg-top bg-no-repeat" style={loginBgStyle}>
-        {centerLogo}
-        <div className="relative z-10 space-y-6 w-full">
-          <div>
-            <p className="text-amber-200/90 font-semibold text-sm drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">Sistem Kasir & Manajemen Professional</p>
-            {isLoading && <p className="text-amber-500 text-xs mt-2 animate-pulse">Menghubungkan ke Database Realtime...</p>}
-          </div>
-          <div className="flex flex-col gap-4 w-full max-w-xs mx-auto">
-            <button 
-              onClick={() => setRole('karyawan_login')}
-              disabled={isLoading}
-              className="w-full py-4 bg-white text-black font-extrabold rounded-2xl hover:bg-neutral-200 transition flex items-center justify-center gap-2 shadow-xl disabled:opacity-50 text-sm"
-            >
-              <UserCheck size={18} /> Masuk Kapster
-            </button>
-            <button 
-              onClick={() => setRole('owner_login')}
-              disabled={isLoading}
-              className="w-full py-4 bg-amber-500 text-black font-extrabold rounded-2xl hover:bg-amber-400 transition flex items-center justify-center gap-2 shadow-xl disabled:opacity-50 text-sm"
-            >
-              <Shield size={18} /> Masuk Owner
-            </button>
-          </div>
-        </div>
-      </div>
-      </div>
-    );
-  }
-
-  if (role === 'owner_login') {
-    return (
-      <div className="min-h-screen bg-[#0a0a0a]">
-      <div className="relative max-w-md mx-auto flex items-end justify-center px-6 pb-12 bg-cover bg-top bg-no-repeat" style={loginBgStyle}>
-        {centerLogo}
-        <div className="relative z-10 w-full max-w-sm bg-[#141414]/90 backdrop-blur-sm border border-[#262626] p-8 rounded-3xl shadow-2xl space-y-6">
-          <div className="text-center space-y-2">
-            <ShieldAlert size={40} className="mx-auto text-amber-500" />
-            <h2 className="text-2xl font-bold text-white">Verifikasi Owner</h2>
-            <p className="text-sm text-neutral-400">Masukkan PIN Anda</p>
-          </div>
-          <form onSubmit={handleOwnerLogin} className="space-y-4">
-            <input 
-              type="password" 
-              value={ownerPinInput}
-              onChange={(e) => setOwnerPinInput(e.target.value)}
-              className="w-full text-center tracking-[1em] text-2xl font-bold bg-black border border-neutral-800 rounded-2xl p-4 text-amber-500 focus:border-amber-500 outline-none"
-              placeholder="••••"
-              maxLength="6"
-              autoFocus
-            />
-            <button type="submit" disabled={pinChecking} className="w-full py-4 bg-amber-500 text-black font-extrabold rounded-2xl hover:bg-amber-400 transition shadow-lg shadow-amber-500/20 text-sm">
-              Akses Dashboard
-            </button>
-            <button type="button" onClick={() => setRole(null)} className="w-full py-4 bg-transparent text-neutral-400 font-bold rounded-2xl hover:text-white transition text-sm">
-              Kembali
-            </button>
-          </form>
-        </div>
-      </div>
-      </div>
-    );
-  }
-
-  if (role === 'karyawan_login') {
+  // Keluar dari mode Owner -> kembali ke dashboard kapster (tanpa layar menu awal)
+  const keluarOwner = () => {
     setRole('karyawan');
     setActiveTab('pos');
-  }
+    setEmployeeSubTab('transaksi');
+    setOwnerPinInput('');
+    setVerifiedPin('');
+    setShowOffice(false);
+  };
 
   return (
     <div className="min-h-screen bg-black pb-28 text-white">
-      <header className="bg-[#141414] border-b border-[#262626] sticky top-0 z-50">
-        <div className="flex justify-between items-center px-4 py-3.5">
-          <div className="flex items-center gap-3">
-            <img src={logo} alt="Logo" className="w-9 h-9 rounded-full border border-amber-500 object-cover" />
-            <div>
-              <h1 className="font-black text-white leading-tight flex items-center gap-2 text-xs sm:text-sm">
-                Rekap GC BANG ALL <span className="flex items-center gap-1 text-[8px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded-full"><div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></div> Live</span>
+      <header className="bg-gradient-to-b from-[#0b1f1a] to-[#0a0a0a] border-b-2 border-[#d4af37]/60 sticky top-0 z-50 shadow-lg shadow-black/50">
+        <div className="flex justify-between items-center gap-2 px-4 py-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <img src={logo} alt="GC Barbershop" className="w-14 h-14 shrink-0 rounded-full border-[3px] border-[#d4af37] object-cover shadow-[0_0_18px_rgba(212,175,55,0.35)]" />
+            <div className="min-w-0">
+              <h1 className="font-black text-[#f3e3b0] leading-tight flex items-center gap-2 text-sm sm:text-base tracking-wide">
+                <span className="truncate">GC BARBERBANG ALL</span>
+                <span className="flex items-center gap-1 text-[8px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded-full shrink-0"><div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></div> Live</span>
               </h1>
               <p className="text-[10px] text-amber-500 font-bold uppercase tracking-wider">{role === 'owner' ? 'Owner Dashboard' : 'Kapster Mode'}</p>
+              {isLoading && <p className="text-[9px] text-amber-500/80 animate-pulse">Menghubungkan ke database...</p>}
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {role === 'karyawan' && (
               <button
                 onClick={layarMenyala ? matikanLayar : nyalakanLayar}
-                className={`p-2 rounded-xl transition text-xs font-bold ${layarMenyala ? 'bg-emerald-500/20 text-emerald-400' : 'bg-neutral-800 text-neutral-400'}`}
+                title={layarMenyala ? 'Layar selalu nyala' : 'Layar biasa'}
+                aria-label="Layar selalu nyala"
+                className={`p-2 rounded-xl transition text-sm font-bold ${layarMenyala ? 'bg-emerald-500/20 text-emerald-400' : 'bg-neutral-800 text-neutral-400'}`}
               >
-                {layarMenyala ? '☀️ Layar Nyala' : '🌙 Layar Biasa'}
+                {layarMenyala ? '☀️' : '🌙'}
               </button>
             )}
-            <button 
-              onClick={() => { setRole(null); setOwnerPinInput(''); }}
-              className="p-2 text-red-400 bg-red-400/10 rounded-xl hover:bg-red-400/20 transition flex items-center gap-1 text-xs font-bold"
-            >
-              <LogOut size={16} /> Keluar
-            </button>
+            {role === 'owner' ? (
+              <button
+                onClick={keluarOwner}
+                className="p-2 text-red-400 bg-red-400/10 rounded-xl hover:bg-red-400/20 transition flex items-center gap-1 text-xs font-bold"
+              >
+                <LogOut size={16} /> Keluar
+              </button>
+            ) : (
+              <button
+                onClick={() => { setOwnerPinInput(''); setShowOwnerPin(true); }}
+                className="px-3 py-2 bg-amber-500 text-black rounded-xl hover:bg-amber-400 transition flex items-center gap-1.5 text-xs font-extrabold shadow-md shadow-amber-500/20"
+              >
+                <Shield size={16} /> Owner
+              </button>
+            )}
           </div>
         </div>
       </header>
+
+      {showOwnerPin && role !== 'owner' && (
+        <div className="fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => { if (!pinChecking) setShowOwnerPin(false); }}>
+          <div className="w-full max-w-sm bg-[#141414] border border-[#262626] p-8 rounded-3xl shadow-2xl space-y-6" onClick={(e) => e.stopPropagation()}>
+            <div className="text-center space-y-2">
+              <ShieldAlert size={40} className="mx-auto text-amber-500" />
+              <h2 className="text-2xl font-bold text-white">Verifikasi Owner</h2>
+              <p className="text-sm text-neutral-400">Masukkan PIN Anda</p>
+            </div>
+            <form onSubmit={handleOwnerLogin} className="space-y-4">
+              <input
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                value={ownerPinInput}
+                onChange={(e) => setOwnerPinInput(e.target.value)}
+                className="w-full text-center tracking-[1em] text-2xl font-bold bg-black border border-neutral-800 rounded-2xl p-4 text-amber-500 focus:border-amber-500 outline-none"
+                placeholder="••••"
+                maxLength="6"
+                autoFocus
+              />
+              <button type="submit" disabled={pinChecking} className="w-full py-4 bg-amber-500 text-black font-extrabold rounded-2xl hover:bg-amber-400 transition shadow-lg shadow-amber-500/20 text-sm disabled:opacity-60">
+                {pinChecking ? 'Memeriksa...' : 'Akses Dashboard'}
+              </button>
+              <button type="button" onClick={() => { setShowOwnerPin(false); setOwnerPinInput(''); }} className="w-full py-4 bg-transparent text-neutral-400 font-bold rounded-2xl hover:text-white transition text-sm">
+                Batal
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {(!isOnline || offlineQueue.length > 0) && (
         <button
@@ -2990,7 +2963,7 @@ export default function App() {
                       </div>
 
                       <div 
-                        onClick={() => { setRole(null); setOwnerPinInput(''); }}
+                        onClick={keluarOwner}
                         className="p-4 bg-red-500/10 border border-red-500/30 rounded-2xl flex justify-between items-center cursor-pointer hover:bg-red-500/20 transition text-red-400"
                       >
                         <div className="flex items-center gap-3">
