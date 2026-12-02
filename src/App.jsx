@@ -16,6 +16,8 @@ const loadQueue = () => { try { return JSON.parse(localStorage.getItem(QUEUE_KEY
 const loadCache = () => { try { return JSON.parse(localStorage.getItem(CACHE_KEY) || '{}'); } catch (e) { return {}; } };
 const saveCache = (obj) => { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ...loadCache(), ...obj, ts: Date.now() })); } catch (e) {} };
 const newQid = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'q' + Date.now() + Math.random().toString(36).slice(2, 10));
+// Tanggal "hari ini" menurut WIB (Asia/Jakarta), bukan UTC: jam 00.00-07.00 WIB tidak lagi dianggap kemarin.
+const wibDate = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 // Kolom nominal uang: otomatis memberi titik ribuan saat mengetik (2000 -> 2.000).
@@ -121,9 +123,27 @@ export default function App() {
   const [waInput, setWaInput] = useState('089604194991');
 
   // Dates
-  const todayStr = new Date().toISOString().split('T')[0];
+  const [todayStr, setTodayStr] = useState(() => wibDate());
+  const todayRef = useRef(todayStr);
   const [selectedDate, setSelectedDate] = useState(todayStr); 
   const [transactionDate, setTransactionDate] = useState(todayStr); 
+
+  // Kalau aplikasi dibiarkan terbuka sampai lewat tengah malam (WIB), pindah otomatis ke tanggal baru.
+  // Tanggal yang sengaja dipilih ke hari lain tidak diubah.
+  useEffect(() => {
+    const cekGantiHari = () => {
+      const now = wibDate();
+      const old = todayRef.current;
+      if (old === now) return;
+      todayRef.current = now;
+      setTodayStr(now);
+      setSelectedDate(d => (d === old ? now : d));
+      setTransactionDate(d => (d === old ? now : d));
+    };
+    const id = setInterval(cekGantiHari, 30000);
+    document.addEventListener('visibilitychange', cekGantiHari);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', cekGantiHari); };
+  }, []);
 
   // Excel filter state
   const [exportRange, setExportRange] = useState('harian');
@@ -232,7 +252,7 @@ export default function App() {
 
   // Simpan salinan data di HP (60 hari terakhir) supaya aplikasi tetap bisa dibuka saat offline
   const cacheServerData = ({ svc, tx, exp, sav }) => {
-    const cutoff = new Date(Date.now() - 62 * 864e5).toISOString().slice(0, 10);
+    const cutoff = wibDate(new Date(Date.now() - 62 * 864e5));
     const recent = (arr) => arr.filter(x => !x.date || x.date >= cutoff);
     const o = {};
     if (svc) o.services = svc;
@@ -428,7 +448,7 @@ export default function App() {
         return;
       }
 
-      const { error } = await logAndDeleteTransaction(tx, reason.trim(), 'KAPSTER');
+      const { error } = await logAndDeleteTransaction(tx, reason.trim(), `KAPSTER (${String(selectedEmployee || '?').toUpperCase()})`);
       if (error) alert('Gagal menghapus: ' + error.message);
       else alert(`Transaksi berhasil dihapus.\nAlasan: "${reason}"`);
     }
