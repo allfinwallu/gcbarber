@@ -7,6 +7,7 @@ import {
 import { supabase } from './supabaseClient';
 import AiChat from './AiChat';
 import KantorAI from './KantorAI';
+import QrisPanel from './QrisPanel';
 import * as XLSX from 'xlsx';
 
 // ---- Mode offline: antrean kirim + cache data di HP ----
@@ -725,7 +726,8 @@ export default function App() {
 
   // Simpan ke antrean HP dulu (aman walau aplikasi tertutup), lalu coba kirim.
   const sendOrQueue = async (table, rows) => {
-    const items = rows.map(r => ({ qid: newQid(), table, row: r, createdAt: Date.now() }));
+    // Baris boleh membawa __qid (id tetap) supaya pengiriman ulang tidak membuat data ganda.
+    const items = rows.map(r => { const { __qid, ...row } = r; return { qid: __qid || newQid(), table, row, createdAt: Date.now() }; });
     setQueue([...queueRef.current, ...items]);
     const qids = new Set(items.map(i => i.qid));
     await Promise.race([flushQueue(), sleep(7000)]);
@@ -753,6 +755,7 @@ export default function App() {
 
   // Service worker: supaya aplikasi bisa dibuka tanpa internet (file public/sw.js)
   useEffect(() => {
+    if (window.Capacitor?.isNativePlatform?.()) return; // di APK file sudah ada di dalam aplikasi, tidak perlu cache
     if (!('serviceWorker' in navigator) || window.location.protocol !== 'https:') return;
     navigator.serviceWorker.register('/sw.js')
       .then(() => navigator.serviceWorker.ready)
@@ -767,6 +770,7 @@ export default function App() {
   const queueLabel = (q) => {
     const rp = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
     if (q.table === 'transactions') return `${String(q.row.employee || '').toUpperCase()} • ${q.row.service} • ${rp(q.row.amount)} (${q.row.payment_method})`;
+    if (q.table === 'qris_masuk') return `QRIS masuk • ${rp(q.row.amount)} • ${q.row.received_time || ''}`;
     if (q.table === 'expenses') return `Pengeluaran • ${q.row.description} • ${rp(q.row.amount)}`;
     return `Tabungan • ${q.row.saver_name ? String(q.row.saver_name).toUpperCase() : 'Umum'} • ${rp(q.row.amount)}`;
   };
@@ -1910,7 +1914,11 @@ export default function App() {
           </div>
         )}
 
-        
+        <QrisPanel
+          supabase={supabase} sendOrQueue={sendOrQueue} employee={selectedEmployee} todayStr={todayStr}
+          transactions={transactionsSrv} alert={alert} tampil={activeTab === 'pos' && role === 'karyawan'}
+        />
+
         {/* ========================================================= */}
         {/* KAPSTER / KARYAWAN VIEW                                   */}
         {/* ========================================================= */}
