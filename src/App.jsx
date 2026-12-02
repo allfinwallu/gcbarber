@@ -56,6 +56,22 @@ const isRetryable = (res) => {
 export default function App() {
   const [role, setRole] = useState('karyawan'); // langsung masuk dashboard kapster; owner lewat tombol di header + PIN
   const [showOwnerPin, setShowOwnerPin] = useState(false);
+  // ---- Notifikasi di layar (pengganti kotak alert bawaan browser) ----
+  // Semua pemanggilan alert(...) di komponen ini otomatis memakai notifikasi ini.
+  const [toasts, setToasts] = useState([]);
+  const toastSeq = useRef(0);
+  const dismissToast = (id) => setToasts(list => list.filter(t => t.id !== id));
+  const alert = (msg) => {
+    const text = String(msg ?? '');
+    const isError = /gagal|ditolak|salah|tidak bisa|belum bisa|belum ada|menolak|tidak valid|mohon|harus|melebihi|offline|sudah ada|minimal|dibatalkan|belum mendukung|pilih/i.test(text);
+    const isSuccess = !isError && /^✓|berhasil|tersimpan|disalin|diperbarui/i.test(text);
+    const sticky = /SQL/.test(text) || text.length > 160; // petunjuk panjang (mis. SQL) tetap tampil sampai diketuk
+    const id = ++toastSeq.current;
+    const type = isError ? 'error' : isSuccess ? 'success' : 'info';
+    setToasts(list => [...list.filter(t => t.text !== text), { id, text, type }].slice(-3));
+    if (!sticky) setTimeout(() => setToasts(list => list.filter(t => t.id !== id)), isError ? 9000 : 3500);
+  };
+
   const [activeTab, setActiveTab] = useState('pos'); // owner bottom nav: 'pos' (Hari Ini), 'kas' (Kas), 'gaji' (Gaji), 'recap' (Rekap), 'setting' (Setting)
   const [ownerPinInput, setOwnerPinInput] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -147,6 +163,20 @@ export default function App() {
 
   // Excel filter state
   const [exportRange, setExportRange] = useState('harian');
+  // ---- Pengingat cadangan data (hanya untuk owner, disimpan di HP ini) ----
+  // "Cadangan" = unduh Excel dengan periode "Semua". Pengingat muncul kalau sudah 7 hari atau lebih belum dicadangkan.
+  const BACKUP_KEY = 'gc_last_backup', SNOOZE_KEY = 'gc_backup_snooze';
+  const [lastBackup, setLastBackup] = useState(() => {
+    try {
+      const v = localStorage.getItem(BACKUP_KEY);
+      if (v) return v;
+      const base = wibDate();               // pemakaian pertama: hitung 7 hari dari hari ini, jangan langsung menagih
+      localStorage.setItem(BACKUP_KEY, base);
+      return base;
+    } catch (e) { return wibDate(); }
+  });
+  const [backupSnooze, setBackupSnooze] = useState(() => { try { return localStorage.getItem(SNOOZE_KEY) || ''; } catch (e) { return ''; } });
+
   const [kasFilter, setKasFilter] = useState('harian');
   const [posFilter, setPosFilter] = useState('harian');
   const [gajiFilter, setGajiFilter] = useState('harian'); 
@@ -908,10 +938,11 @@ export default function App() {
 
   const fmtCounts = (obj, plus) => Object.entries(obj).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([n, q]) => `${plus ? '+ ' : ''}${n} ${q}x`).join(', ');
 
-  const exportToExcel = () => {
-    const r = buildReport(exportRange);
+  const exportToExcel = (rangeArg) => {
+    const range = typeof rangeArg === 'string' ? rangeArg : exportRange;
+    const r = buildReport(range);
     const totalIn = r.inT + r.inQ, totalOut = r.outT + r.outQ;
-    const periodLabel = exportRange === 'semua' ? 'Semua data' : `${exportRange} (acuan tanggal ${selectedDate})`;
+    const periodLabel = range === 'semua' ? 'Semua data' : `${range} (acuan tanggal ${selectedDate})`;
 
     // Sheet 1: Ringkasan (tunai & QRIS dipisah)
     const ringkasan = [
@@ -1012,7 +1043,13 @@ export default function App() {
     XLSX.utils.book_append_sheet(wb, wsVou, "Voucher");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(savData), "Tabungan");
 
-    XLSX.writeFile(wb, `Laporan_RekapGCBangAll_${exportRange}_${selectedDate}.xlsx`);
+    XLSX.writeFile(wb, `Laporan_RekapGCBangAll_${range}_${selectedDate}.xlsx`);
+    if (range === 'semua') {
+      const d = wibDate();
+      try { localStorage.setItem(BACKUP_KEY, d); localStorage.removeItem(SNOOZE_KEY); } catch (e) {}
+      setLastBackup(d); setBackupSnooze('');
+      alert('Cadangan data lengkap berhasil diunduh. Simpan file Excel-nya di tempat aman (Google Drive / WhatsApp ke diri sendiri).');
+    }
   };
 
   const sendReportWA = () => {
@@ -1517,6 +1554,10 @@ export default function App() {
   const weeklyTrend = getWeeklyTrend();
   const maxWeeklyOmset = Math.max(...weeklyTrend.map(w => w.omset), 100000);
 
+  const daysSinceBackup = Math.max(0, Math.floor((new Date(todayStr) - new Date(lastBackup)) / 864e5));
+  const backupDue = role === 'owner' && daysSinceBackup >= 7 && backupSnooze < todayStr;
+  const tundaBackup = () => { try { localStorage.setItem(SNOOZE_KEY, todayStr); } catch (e) {} setBackupSnooze(todayStr); };
+
   // Keluar dari mode Owner -> kembali ke dashboard kapster (tanpa layar menu awal)
   const keluarOwner = () => {
     setRole('karyawan');
@@ -1571,6 +1612,21 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {toasts.length > 0 && (
+        <div className="fixed top-24 left-0 right-0 z-[90] flex flex-col items-center gap-2 px-4 pointer-events-none" role="status" aria-live="polite">
+          {toasts.map(t => (
+            <div
+              key={t.id}
+              onClick={() => dismissToast(t.id)}
+              className={`pointer-events-auto w-full max-w-md rounded-2xl border px-4 py-3 text-xs font-bold shadow-2xl whitespace-pre-wrap break-words select-text ${t.type === 'error' ? 'bg-red-950/95 border-red-500/50 text-red-100' : t.type === 'success' ? 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100' : 'bg-[#1a1a1a]/95 border-amber-500/40 text-amber-100'}`}
+            >
+              {t.text}
+              <span className="block mt-1 text-[10px] font-normal opacity-60">Ketuk untuk menutup</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {showOwnerPin && role !== 'owner' && (
         <div className="fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => { if (!pinChecking) setShowOwnerPin(false); }}>
@@ -1647,6 +1703,26 @@ export default function App() {
       )}
 
       <main className="p-4 max-w-md sm:max-w-3xl lg:max-w-5xl mx-auto space-y-6">
+        {backupDue && (
+          <div className="bg-amber-500/10 border border-amber-500/40 rounded-2xl p-4 space-y-3">
+            <div className="flex items-start gap-3">
+              <AlertCircle size={20} className="text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-bold text-amber-300">Waktunya cadangkan data</p>
+                <p className="text-[11px] text-neutral-300">Sudah {daysSinceBackup} hari sejak cadangan terakhir. Unduh Excel lengkap supaya data tetap aman kalau terjadi masalah di server.</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => exportToExcel('semua')} className="py-2.5 bg-amber-500 text-black font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5">
+                <Download size={15} /> Cadangkan sekarang
+              </button>
+              <button onClick={tundaBackup} className="py-2.5 bg-black border border-neutral-700 text-neutral-300 font-bold rounded-xl text-xs">
+                Ingatkan besok
+              </button>
+            </div>
+          </div>
+        )}
+
         
         {/* ========================================================= */}
         {/* KAPSTER / KARYAWAN VIEW                                   */}
@@ -2755,6 +2831,7 @@ export default function App() {
                   <h3 className="text-sm font-bold text-neutral-300 flex items-center gap-2">
                     <FileSpreadsheet size={16} className="text-emerald-400" /> Export Laporan Excel & WhatsApp
                   </h3>
+                  <p className="text-[11px] text-neutral-500">Cadangan data lengkap terakhir: <b className={daysSinceBackup >= 7 ? 'text-amber-400' : 'text-neutral-300'}>{lastBackup}</b> ({daysSinceBackup === 0 ? 'hari ini' : daysSinceBackup + ' hari lalu'}). Pilih periode <b className="text-neutral-300">Semua</b> lalu unduh Excel untuk mencadangkan.</p>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {['harian', 'mingguan', 'bulanan', 'semua'].map(range => (
                       <button
@@ -2768,7 +2845,7 @@ export default function App() {
                     ))}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                    <button onClick={exportToExcel} className="flex items-center justify-center gap-2 p-3.5 bg-emerald-600/15 text-emerald-400 border border-emerald-500/30 rounded-xl font-bold text-xs">
+                    <button onClick={() => exportToExcel()} className="flex items-center justify-center gap-2 p-3.5 bg-emerald-600/15 text-emerald-400 border border-emerald-500/30 rounded-xl font-bold text-xs">
                       <Download size={18} /> Download Excel ({exportRange})
                     </button>
                     <button onClick={sendReportWA} className="flex items-center justify-center gap-2 p-3.5 bg-[#25D366]/15 text-[#25D366] border border-[#25D366]/30 rounded-xl font-bold text-xs">
