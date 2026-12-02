@@ -79,6 +79,38 @@ function MoneyInput({ value, onChange, ...props }) {
     />
   );
 }
+// ---- PERIODE LAPORAN: satu aturan untuk semua tab, Excel, dan WhatsApp ----
+// Harian   = tanggal acuan itu saja.
+// Mingguan = 7 hari TERAKHIR berakhir di tanggal acuan (acuan - 6 hari s/d acuan). Acuan bawaan = hari ini.
+// Bulanan  = tanggal 1 s/d akhir bulan dari tanggal acuan.
+// Dihitung murni dari teks "YYYY-MM-DD" (tanpa zona waktu) supaya tidak bergeser di HP mana pun.
+const dayShift = (str, n) => { const [y, m, d] = str.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+const periodRange = (type, ref) => {
+  if (type === 'harian') return { start: ref, end: ref };
+  if (type === 'mingguan') return { start: dayShift(ref, -6), end: ref };
+  if (type === 'bulanan') {
+    const [y, m] = ref.split('-').map(Number);
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const mm = String(m).padStart(2, '0');
+    return { start: `${y}-${mm}-01`, end: `${y}-${mm}-${String(last).padStart(2, '0')}` };
+  }
+  return { start: '0000-01-01', end: '9999-12-31' };
+};
+const inPeriod = (dateStr, type, ref) => {
+  if (!dateStr) return false;
+  const { start, end } = periodRange(type, ref);
+  const d = String(dateStr).slice(0, 10);
+  return d >= start && d <= end;
+};
+const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const fmtTgl = (s, withYear = true) => { const [y, m, d] = String(s).split('-').map(Number); return `${d} ${BLN[m - 1]}${withYear ? ' ' + y : ''}`; };
+const periodLabel = (type, ref) => {
+  if (type === 'semua') return 'Semua data';
+  const { start, end } = periodRange(type, ref);
+  if (start === end) return fmtTgl(start);
+  return start.slice(0, 4) === end.slice(0, 4) ? `${fmtTgl(start, false)} – ${fmtTgl(end)}` : `${fmtTgl(start)} – ${fmtTgl(end)}`;
+};
+
 // Error jaringan / server sibuk = coba lagi nanti. Error lain (ditolak server) = tandai gagal.
 // Voucher disimpan sebagai pengeluaran tunai berawalan "[NAMA] VOUCHER PELANGGAN 3x - catatan".
 const isVoucherDesc = (d) => /^\[[^\]]*\]\s*VOUCHER PELANGGAN/i.test(d || '');
@@ -943,13 +975,7 @@ export default function App() {
   };
 
   // ---- Laporan lengkap untuk Excel & WhatsApp (periode: harian / mingguan / bulanan / semua) ----
-  const inRangeByDate = (dateStr, range) => {
-    if (range === 'semua') return true;
-    const now = new Date(selectedDate); const d = new Date(dateStr);
-    if (range === 'harian') return dateStr === selectedDate;
-    if (range === 'mingguan') { const st = new Date(now); st.setDate(now.getDate() - 6); return d >= st && d <= now; }
-    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
-  };
+  const inRangeByDate = (dateStr, range) => inPeriod(dateStr, range, selectedDate);
 
   const buildReport = (range) => {
     const tx = transactions.filter(t => inRangeByDate(t.date, range));
@@ -958,8 +984,17 @@ export default function App() {
     const sum = (arr) => arr.reduce((a, x) => a + x.amount, 0);
     const inT = sum(tx.filter(t => t.payment_method !== 'QRIS')), inQ = sum(tx.filter(t => t.payment_method === 'QRIS'));
     const outT = sum(exp.filter(e => expMethod(e) === 'Tunai')), outQ = sum(exp.filter(e => expMethod(e) === 'QRIS'));
-    const outOwner = sum(exp.filter(e => expSpender(e) === 'OWNER'));
-    const outKapster = sum(exp.filter(e => expSpender(e) !== 'OWNER'));
+    // Pengeluaran dikelompokkan: OWNER, KAPSTER (semua nama kapster), UMUM (kebutuhan toko)
+    const grp = (list) => ({ tunai: sum(list.filter(e => expMethod(e) === 'Tunai')), qris: sum(list.filter(e => expMethod(e) === 'QRIS')), total: sum(list), count: list.length });
+    const kel = {
+      OWNER: grp(exp.filter(e => expGroup(e) === 'OWNER')),
+      KAPSTER: grp(exp.filter(e => expGroup(e) === 'KAPSTER')),
+      UMUM: grp(exp.filter(e => expGroup(e) === 'UMUM')),
+    };
+    const orangMap = {};
+    exp.forEach(e => { const n = expSpender(e); (orangMap[n] = orangMap[n] || []).push(e); });
+    const perOrang = Object.entries(orangMap).map(([name, list]) => ({ name, kelompok: expGroup(list[0]), ...grp(list) })).sort((a, b) => b.total - a.total);
+    const outOwner = kel.OWNER.total, outKapster = kel.KAPSTER.total, outUmum = kel.UMUM.total;
     const tabungan = sum(sav);
     const vExp = exp.filter(e => isVoucherDesc(e.description));
     const voucherCount = vExp.reduce((a, e) => a + voucherQtyOf(e.description), 0);
@@ -990,7 +1025,7 @@ export default function App() {
       const pct = emp ? (parseFloat((emp.ratio || '').split('/')[0]) || 60) : 0;
       return { name, count: etx.length, services, addons, tunai, qris, omset: tunai + qris, expTunai, expQris, expTotal: expTunai + expQris, vCount, vTotal, ratio, share: ((tunai + qris) * pct) / 100 };
     }).filter(k => k.count > 0 || k.expTotal > 0 || employees.some(e => e.name.toLowerCase() === k.name.toLowerCase() && e.active));
-    return { tx, exp, sav, inT, inQ, outT, outQ, outOwner, outKapster, tabungan, voucherCount, voucherTotal, vExp, perKapster };
+    return { tx, exp, sav, inT, inQ, outT, outQ, outOwner, outKapster, outUmum, kel, perOrang, tabungan, voucherCount, voucherTotal, vExp, perKapster };
   };
 
   const fmtCounts = (obj, plus) => Object.entries(obj).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([n, q]) => `${plus ? '+ ' : ''}${n} ${q}x`).join(', ');
@@ -999,19 +1034,20 @@ export default function App() {
     const range = typeof rangeArg === 'string' ? rangeArg : exportRange;
     const r = buildReport(range);
     const totalIn = r.inT + r.inQ, totalOut = r.outT + r.outQ;
-    const periodLabel = range === 'semua' ? 'Semua data' : `${range} (acuan tanggal ${selectedDate})`;
+    const periodText = `${range === 'semua' ? 'Semua data' : range.charAt(0).toUpperCase() + range.slice(1)} • ${periodLabel(range, selectedDate)}`;
 
     // Sheet 1: Ringkasan (tunai & QRIS dipisah)
     const ringkasan = [
       { "Keterangan": "LAPORAN REKAP GC BANG ALL", "Tunai": '', "QRIS": '', "Total": '' },
-      { "Keterangan": `Periode: ${periodLabel}`, "Tunai": '', "QRIS": '', "Total": '' },
+      { "Keterangan": `Periode: ${periodText}`, "Tunai": '', "QRIS": '', "Total": '' },
       {},
       { "Keterangan": "Pendapatan (omset)", "Tunai": r.inT, "QRIS": r.inQ, "Total": totalIn },
       { "Keterangan": "Pengeluaran", "Tunai": r.outT, "QRIS": r.outQ, "Total": totalOut },
       { "Keterangan": "PENDAPATAN BERSIH", "Tunai": r.inT - r.outT, "QRIS": r.inQ - r.outQ, "Total": totalIn - totalOut },
       {},
-      { "Keterangan": "Pengeluaran oleh Owner", "Tunai": '', "QRIS": '', "Total": r.outOwner },
-      { "Keterangan": "Pengeluaran oleh Kapster", "Tunai": '', "QRIS": '', "Total": r.outKapster },
+      { "Keterangan": "  Pengeluaran Owner", "Tunai": r.kel.OWNER.tunai, "QRIS": r.kel.OWNER.qris, "Total": r.kel.OWNER.total },
+      { "Keterangan": "  Pengeluaran Kapster (semua kapster)", "Tunai": r.kel.KAPSTER.tunai, "QRIS": r.kel.KAPSTER.qris, "Total": r.kel.KAPSTER.total },
+      { "Keterangan": "  Pengeluaran Umum (kebutuhan toko)", "Tunai": r.kel.UMUM.tunai, "QRIS": r.kel.UMUM.qris, "Total": r.kel.UMUM.total },
       { "Keterangan": "Voucher pelanggan (jumlah voucher)", "Tunai": '', "QRIS": '', "Total": r.voucherCount },
       { "Keterangan": "Voucher pelanggan (total tunai, sudah termasuk di Pengeluaran)", "Tunai": r.voucherTotal, "QRIS": '', "Total": r.voucherTotal },
       {},
@@ -1069,12 +1105,41 @@ export default function App() {
     txData.push({ "Tanggal": "TOTAL PENGELUARAN", "Nominal": totalOut });
     txData.push({ "Tanggal": "PENDAPATAN BERSIH", "Nominal": totalIn - totalOut });
 
-    const expData = r.exp.map(e => ({
-      "Tanggal": e.date, "Jam": e.expense_time || '-', "Oleh": expSpender(e), "Keterangan": expText(e),
-      "Metode": expMethod(e), "Nominal": e.amount
+    const KEL_LABEL = { OWNER: 'Owner', KAPSTER: 'Kapster', UMUM: 'Umum' };
+    const expSorted = [...r.exp].sort((x, y) => (x.date || '').localeCompare(y.date || '') || (x.expense_time || '').localeCompare(y.expense_time || ''));
+    const expData = expSorted.map(e => ({
+      "Tanggal": e.date, "Jam": e.expense_time || '-', "Kelompok": KEL_LABEL[expGroup(e)], "Oleh": expSpender(e),
+      "Keterangan": expReason(e), "Metode": expMethod(e), "Nominal": e.amount
     }));
     expData.push({});
+    ['OWNER', 'KAPSTER', 'UMUM'].forEach(k => expData.push({ "Tanggal": `SUBTOTAL ${KEL_LABEL[k].toUpperCase()}`, "Nominal": r.kel[k].total }));
     expData.push({ "Tanggal": "TOTAL PENGELUARAN", "Nominal": totalOut });
+    const wsExp = XLSX.utils.json_to_sheet(expData);
+    wsExp['!cols'] = [{ wch: 20 }, { wch: 8 }, { wch: 11 }, { wch: 14 }, { wch: 40 }, { wch: 9 }, { wch: 16 }];
+
+    // Sheet "Rekap Pengeluaran": total pengeluaran Owner, Kapster, Umum + perbandingan harian / mingguan / bulanan
+    const rk = [];
+    rk.push(['REKAP TOTAL PENGELUARAN — OWNER, KAPSTER & UMUM']);
+    rk.push(['Periode', periodText]);
+    rk.push([]);
+    rk.push(['Kelompok', 'Oleh', 'Jumlah Item', 'Tunai', 'QRIS', 'Total']);
+    ['OWNER', 'KAPSTER', 'UMUM'].forEach(k => {
+      const orang = r.perOrang.filter(o => o.kelompok === k);
+      orang.forEach(o => rk.push([KEL_LABEL[k], o.name, o.count, o.tunai, o.qris, o.total]));
+      if (orang.length === 0) rk.push([KEL_LABEL[k], '-', 0, 0, 0, 0]);
+      rk.push([`Subtotal ${KEL_LABEL[k]}`, '', r.kel[k].count, r.kel[k].tunai, r.kel[k].qris, r.kel[k].total]);
+      rk.push([]);
+    });
+    rk.push(['TOTAL SEMUA PENGELUARAN', '', r.exp.length, r.outT, r.outQ, totalOut]);
+    rk.push([]);
+    rk.push([`PERBANDINGAN PERIODE (acuan ${fmtTgl(selectedDate)})`]);
+    rk.push(['Periode', 'Rentang tanggal', 'Owner', 'Kapster', 'Umum', 'Total']);
+    ['harian', 'mingguan', 'bulanan'].forEach(pr => {
+      const x = expSplit(pr, selectedDate);
+      rk.push([pr.charAt(0).toUpperCase() + pr.slice(1), periodLabel(pr, selectedDate), x.owner, x.kapster, x.umum, x.total]);
+    });
+    const wsRekapExp = XLSX.utils.aoa_to_sheet(rk);
+    wsRekapExp['!cols'] = [{ wch: 28 }, { wch: 26 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 18 }];
 
     const vouData = r.vExp.map(e => ({
       "Tanggal": e.date, "Jam": e.expense_time || '-', "Kapster": expSpender(e), "Jumlah Voucher": voucherQtyOf(e.description),
@@ -1093,14 +1158,18 @@ export default function App() {
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, wsRingkasan, "Ringkasan");
+    XLSX.utils.book_append_sheet(wb, wsRekapExp, "Rekap Pengeluaran");
     XLSX.utils.book_append_sheet(wb, wsPerK, "Per Kapster");
     XLSX.utils.book_append_sheet(wb, wsLayanan, "Rincian Layanan");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(txData), "Transaksi");
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(expData), "Pengeluaran");
+    XLSX.utils.book_append_sheet(wb, wsExp, "Pengeluaran");
     XLSX.utils.book_append_sheet(wb, wsVou, "Voucher");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(savData), "Tabungan");
 
-    XLSX.writeFile(wb, `Laporan_RekapGCBangAll_${range}_${selectedDate}.xlsx`);
+    // Angka tampil dengan pemisah ribuan di semua sheet
+    Object.values(wb.Sheets).forEach(ws => Object.keys(ws).forEach(k => { if (k[0] !== '!' && ws[k].t === 'n') ws[k].z = '#,##0'; }));
+    const rg = range === 'semua' ? { start: 'semua', end: selectedDate } : periodRange(range, selectedDate);
+    XLSX.writeFile(wb, `Laporan_RekapGCBangAll_${range}_${rg.start === rg.end ? rg.start : rg.start + '_sd_' + rg.end}.xlsx`);
     if (range === 'semua') {
       const d = wibDate();
       try { localStorage.setItem(BACKUP_KEY, d); localStorage.removeItem(SNOOZE_KEY); } catch (e) {}
@@ -1113,15 +1182,26 @@ export default function App() {
     const r = buildReport(exportRange);
     const rp = (n) => `Rp ${Number(n).toLocaleString('id-ID')}`;
     const totalIn = r.inT + r.inQ, totalOut = r.outT + r.outQ;
-    let m = `*LAPORAN (${exportRange.toUpperCase()}) REKAP GC BANG ALL*\n`;
-    m += `📅 Periode/Tanggal: ${exportRange === 'semua' ? 'Semua data' : selectedDate}\n`;
+    const rangeName = exportRange === 'semua' ? 'SEMUA DATA' : exportRange.toUpperCase();
+    let m = `*LAPORAN ${rangeName} — REKAP GC BANG ALL*\n`;
+    m += `📅 ${periodLabel(exportRange, selectedDate)}${exportRange === 'mingguan' ? ' (7 hari terakhir)' : ''}\n`;
     m += `---------------------------\n`;
     m += `💰 *PENDAPATAN*\n`;
-    m += `• Tunai: ${rp(r.inT)}\n• QRIS: ${rp(r.inQ)}\n• Total: ${rp(totalIn)}\n`;
-    m += `📉 *PENGELUARAN*\n`;
-    m += `• Tunai: ${rp(r.outT)}\n• QRIS: ${rp(r.outQ)}\n• Total: ${rp(totalOut)}\n`;
-    m += `• Owner: ${rp(r.outOwner)} | Kapster: ${rp(r.outKapster)}\n`;
-    m += `🎟️ *VOUCHER*: ${r.voucherCount} voucher = ${rp(r.voucherTotal)} (tunai, sudah termasuk pengeluaran)\n`;
+    m += `• Tunai: ${rp(r.inT)}\n• QRIS: ${rp(r.inQ)}\n• Total: ${rp(totalIn)}\n\n`;
+    m += `📉 *TOTAL PENGELUARAN: ${rp(totalOut)}*\n`;
+    m += `• Tunai: ${rp(r.outT)} | QRIS: ${rp(r.outQ)}\n`;
+    m += `👑 Owner: ${rp(r.kel.OWNER.total)}\n`;
+    m += `✂️ Kapster: ${rp(r.kel.KAPSTER.total)}\n`;
+    r.perOrang.filter(o => o.kelompok === 'KAPSTER').forEach(o => { m += `   - ${o.name}: ${rp(o.total)}\n`; });
+    m += `🏪 Umum: ${rp(r.kel.UMUM.total)}\n`;
+    if (exportRange === 'harian' && r.exp.length > 0) {
+      m += `\n*Rincian pengeluaran:*\n`;
+      const lst = [...r.exp].sort((x, y) => (x.expense_time || '').localeCompare(y.expense_time || ''));
+      lst.slice(0, 15).forEach(e => { m += `- [${expSpender(e)}] ${expReason(e)}: ${rp(e.amount)}${expMethod(e) === 'QRIS' ? ' (QRIS)' : ''}\n`; });
+      if (lst.length > 15) m += `- ...dan ${lst.length - 15} lainnya\n`;
+    }
+    m += `\n🎟️ *VOUCHER*: ${r.voucherCount} voucher = ${rp(r.voucherTotal)} (tunai, sudah termasuk pengeluaran)\n`;
+    m += `---------------------------\n`;
     m += `✅ *PENDAPATAN BERSIH: ${rp(totalIn - totalOut)}*\n`;
     m += `• Bersih Tunai: ${rp(r.inT - r.outT)}\n• Bersih QRIS: ${rp(r.inQ - r.outQ)}\n`;
     m += `🏦 Tabungan Ruko (setoran): ${rp(r.tabungan)}\n`;
@@ -1134,6 +1214,13 @@ export default function App() {
       m += `   Tunai ${rp(k.tunai)} | QRIS ${rp(k.qris)}\n`;
       if (k.expTotal > 0) m += `   Pengeluaran ${rp(k.expTotal)}\n`;
       if (k.vCount > 0) m += `   Voucher ${k.vCount}x = ${rp(k.vTotal)}\n`;
+    });
+    m += `---------------------------\n`;
+    m += `📊 *Pengeluaran per periode (acuan ${fmtTgl(selectedDate)})*\n`;
+    ['harian', 'mingguan', 'bulanan'].forEach(pr => {
+      const x = expSplit(pr, selectedDate);
+      m += `${pr.charAt(0).toUpperCase() + pr.slice(1)} (${periodLabel(pr, selectedDate)}): ${rp(x.total)}\n`;
+      m += `   Owner ${rp(x.owner)} | Kapster ${rp(x.kapster)} | Umum ${rp(x.umum)}\n`;
     });
 
     window.open(`https://wa.me/?text=${encodeURIComponent(m)}`, '_blank');
@@ -1201,6 +1288,8 @@ export default function App() {
   };
   // Metode bayar pengeluaran: awalan [NAMA|QRIS] = QRIS; selain itu (termasuk data lama) = Tunai
   const expMethod = (e) => (/^\[[^\]]*\|QRIS\]/i.test(e.description || '') ? 'QRIS' : 'Tunai');
+  // Kelompok pengeluaran: OWNER / UMUM (kebutuhan toko) / KAPSTER (nama kapster mana pun)
+  const expGroup = (e) => { const n = expSpender(e); return n === 'OWNER' ? 'OWNER' : n === 'UMUM' ? 'UMUM' : 'KAPSTER'; };
   const isVoucherExp = (e) => isVoucherDesc(e.description);
   const todayVoucherExps = todayExpenses.filter(isVoucherExp);
   const todayVoucherCount = todayVoucherExps.reduce((sum, e) => sum + voucherQtyOf(e.description), 0);
@@ -1208,12 +1297,7 @@ export default function App() {
   const expText = (e) =>(e.description || '').replace(/^\[([^\]|]+)\|QRIS\]/i, '[$1]');
   const todayExpTunai = todayExpenses.filter(e => expMethod(e) === 'Tunai').reduce((sum, e) => sum + e.amount, 0);
   const cashInDrawer = totalTunai - todayExpTunai;
-  const expInRange = (e, type, refStr) => {
-    if (type === 'harian') return e.date === refStr;
-    const ref = new Date(refStr), d = new Date(e.date);
-    if (type === 'mingguan') { const st = new Date(ref); st.setDate(ref.getDate() - 6); return d >= st && d <= ref; }
-    return d.getFullYear() === ref.getFullYear() && d.getMonth() === ref.getMonth();
-  };
+  const expInRange = (e, type, refStr) => inPeriod(e.date, type, refStr);
   const txInRange = (t, type, refStr) => expInRange(t, type, refStr);
   const methodReport = (type, refStr) => {
     const tx = transactions.filter(t => txInRange(t, type, refStr));
@@ -1282,6 +1366,8 @@ export default function App() {
     }));
     const ownerEx = ex.filter(e => expSpender(e) === 'OWNER');
     if (ownerEx.length > 0) cols.push({ key: '__owner', label: 'OWNER', d: calc([], ownerEx, null) });
+    const umumEx = ex.filter(e => expSpender(e) === 'UMUM');
+    if (umumEx.length > 0) cols.push({ key: '__umum', label: 'UMUM', d: calc([], umumEx, null) });
     const totalD = calc(tx, ex, tab);
     cols.push({ key: '__total', label: 'TOTAL', d: totalD, isTotal: true });
 
@@ -1324,7 +1410,7 @@ export default function App() {
           </table>
         </div>
         <p className="text-[10px] text-neutral-500">
-          Rumus: total pendapatan (tunai + QRIS) − pendapatan QRIS − pengeluaran tunai − tabungan = uang tunai di laci. Tabungan tanpa nama (Umum) dibagi rata ke semua kapster aktif. Pengeluaran yang dibayar QRIS (Rp {totalD.outQ.toLocaleString()}) tidak mengurangi laci. Kolom OWNER muncul jika ada pengeluaran atas nama owner.
+          Rumus: total pendapatan (tunai + QRIS) − pendapatan QRIS − pengeluaran tunai − tabungan = uang tunai di laci. Tabungan tanpa nama (Umum) dibagi rata ke semua kapster aktif. Pengeluaran yang dibayar QRIS (Rp {totalD.outQ.toLocaleString()}) tidak mengurangi laci. Kolom OWNER / UMUM muncul jika ada pengeluaran atas nama owner / umum.
         </p>
       </div>
     );
@@ -1332,9 +1418,9 @@ export default function App() {
 
   const expSplit = (type, refStr) => {
     const list = expenses.filter(e => expInRange(e, type, refStr));
-    const owner = list.filter(e => expSpender(e) === 'OWNER').reduce((sm, e) => sm + e.amount, 0);
-    const kapster = list.filter(e => expSpender(e) !== 'OWNER').reduce((sm, e) => sm + e.amount, 0);
-    return { owner, kapster, total: owner + kapster };
+    const by = (g) => list.filter(e => expGroup(e) === g).reduce((sm, e) => sm + e.amount, 0);
+    const owner = by('OWNER'), kapster = by('KAPSTER'), umum = by('UMUM');
+    return { owner, kapster, umum, total: owner + kapster + umum };
   };
 
   // ---- Kalkulator ----
@@ -1386,27 +1472,8 @@ export default function App() {
 
   const filterTransactionsByRange = (txList = [], dateStr, rangeType) => {
     if (!Array.isArray(txList)) return [];
-    const now = new Date(dateStr || new Date());
-    if (rangeType === 'harian') {
-      return txList.filter(t => t && t.date === dateStr);
-    } else if (rangeType === 'mingguan') {
-      const startOfWeek = new Date(now);
-      startOfWeek.setDate(now.getDate() - 6);
-      return txList.filter(t => {
-        if (!t || !t.date) return false;
-        const d = new Date(t.date);
-        return d >= startOfWeek && d <= now;
-      });
-    } else if (rangeType === 'bulanan') {
-      const year = now.getFullYear();
-      const month = now.getMonth();
-      return txList.filter(t => {
-        if (!t || !t.date) return false;
-        const d = new Date(t.date);
-        return d.getFullYear() === year && d.getMonth() === month;
-      });
-    }
-    return txList;
+    if (!['harian', 'mingguan', 'bulanan'].includes(rangeType)) return txList;
+    return txList.filter(t => t && t.date && inPeriod(t.date, rangeType, dateStr || todayStr));
   };
 
   const getEmployeeStatsForRange = (empName, dateStr, rangeType) => {
@@ -1598,12 +1665,10 @@ export default function App() {
   const getWeeklyTrend = () => {
     const days = [];
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(selectedDate);
-      d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split('T')[0];
-      const dayName = d.toLocaleDateString('id-ID', { weekday: 'short' });
-      const dayTx = transactions.filter(t => t.date === dateStr);
-      const dayOmset = dayTx.reduce((sum, t) => sum + t.amount, 0);
+      const dateStr = dayShift(selectedDate, -i);
+      const [yy, mm, dd] = dateStr.split('-').map(Number);
+      const dayName = new Date(Date.UTC(yy, mm - 1, dd)).toLocaleDateString('id-ID', { weekday: 'short', timeZone: 'UTC' });
+      const dayOmset = transactions.filter(t => t.date === dateStr).reduce((sum, t) => sum + t.amount, 0);
       days.push({ dayName, dateStr, omset: dayOmset });
     }
     return days;
@@ -2319,6 +2384,7 @@ export default function App() {
                       className="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-2.5 text-xs text-white outline-none capitalize"
                     >
                       <option value="owner">Owner</option>
+                      <option value="umum">Umum (kebutuhan toko)</option>
                       {employees.map(emp => (
                         <option key={emp.name} value={emp.name}>{emp.name.toUpperCase()}</option>
                       ))}
@@ -2497,36 +2563,8 @@ export default function App() {
 
             {/* 2. KAS TAB */}
             {activeTab === 'kas' && (() => {
-              let kasFilteredTx = [...transactions];
-              let kasFilteredExp = [...expenses];
-              const now = new Date(selectedDate);
-
-              if (kasFilter === 'harian') {
-                kasFilteredTx = transactions.filter(t => t.date === selectedDate);
-                kasFilteredExp = expenses.filter(e => e.date === selectedDate);
-              } else if (kasFilter === 'mingguan') {
-                const startOfWeek = new Date(now);
-                startOfWeek.setDate(now.getDate() - 6);
-                kasFilteredTx = transactions.filter(t => {
-                  const d = new Date(t.date);
-                  return d >= startOfWeek && d <= now;
-                });
-                kasFilteredExp = expenses.filter(e => {
-                  const d = new Date(e.date);
-                  return d >= startOfWeek && d <= now;
-                });
-              } else if (kasFilter === 'bulanan') {
-                const year = now.getFullYear();
-                const month = now.getMonth();
-                kasFilteredTx = transactions.filter(t => {
-                  const d = new Date(t.date);
-                  return d.getFullYear() === year && d.getMonth() === month;
-                });
-                kasFilteredExp = expenses.filter(e => {
-                  const d = new Date(e.date);
-                  return d.getFullYear() === year && d.getMonth() === month;
-                });
-              }
+              const kasFilteredTx = kasFilter === 'semua' ? [...transactions] : transactions.filter(t => inPeriod(t.date, kasFilter, selectedDate));
+              const kasFilteredExp = kasFilter === 'semua' ? [...expenses] : expenses.filter(e => inPeriod(e.date, kasFilter, selectedDate));
 
               const kSales = kasFilteredTx.reduce((sum, t) => sum + t.amount, 0);
               const kTunai = kasFilteredTx.filter(t => t.payment_method === 'Tunai').reduce((sum, t) => sum + t.amount, 0);
@@ -2622,7 +2660,7 @@ export default function App() {
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="text-neutral-400 text-left">
-                            <th className="py-2">Periode</th><th className="py-2 text-right">Owner</th><th className="py-2 text-right">Kapster</th><th className="py-2 text-right">Total</th>
+                            <th className="py-2">Periode</th><th className="py-2 text-right">Owner</th><th className="py-2 text-right">Kapster</th><th className="py-2 text-right">Umum</th><th className="py-2 text-right">Total</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -2630,9 +2668,10 @@ export default function App() {
                             const x = expSplit(r, selectedDate);
                             return (
                               <tr key={r} className="border-t border-neutral-800 text-white">
-                                <td className="py-2 capitalize font-bold">{r}</td>
+                                <td className="py-2 capitalize font-bold">{r}<span className="block text-[10px] font-normal text-neutral-500 normal-case">{periodLabel(r, selectedDate)}</span></td>
                                 <td className="py-2 text-right">Rp {x.owner.toLocaleString()}</td>
                                 <td className="py-2 text-right">Rp {x.kapster.toLocaleString()}</td>
+                                <td className="py-2 text-right">Rp {x.umum.toLocaleString()}</td>
                                 <td className="py-2 text-right font-bold text-red-400">Rp {x.total.toLocaleString()}</td>
                               </tr>
                             );
@@ -2649,14 +2688,14 @@ export default function App() {
                           <p className="text-[11px] font-bold text-neutral-400 uppercase">Per orang ({kasFilter})</p>
                           {names.map(n => (
                             <div key={n} className="flex justify-between text-xs bg-black border border-neutral-800 rounded-lg px-3 py-2">
-                              <span className="text-white">{n === 'OWNER' ? 'OWNER' : `Kapster ${n}`}</span>
+                              <span className="text-white">{n === 'OWNER' ? 'OWNER' : n === 'UMUM' ? 'UMUM' : `Kapster ${n}`}</span>
                               <span className="font-bold text-red-400">Rp {per[n].toLocaleString()}</span>
                             </div>
                           ))}
                         </div>
                       );
                     })()}
-                    <p className="text-[10px] text-neutral-500">Harian = tanggal terpilih; Mingguan = 7 hari berakhir di tanggal terpilih; Bulanan = bulan dari tanggal terpilih.</p>
+                    <p className="text-[10px] text-neutral-500">Harian = tanggal terpilih; Mingguan = 7 hari terakhir (tanggal terpilih mundur 6 hari); Bulanan = tanggal 1 sampai akhir bulan dari tanggal terpilih. Aturan ini sama di semua tab, Excel, dan WhatsApp.</p>
                   </div>
 
                   {/* RINCIAN PENGELUARAN + ALASAN (harian / mingguan / bulanan) */}
@@ -2739,6 +2778,7 @@ export default function App() {
                           className="bg-black border border-neutral-800 rounded-xl p-3 text-xs text-white capitalize outline-none"
                         >
                           <option value="owner">Pengeluaran Owner</option>
+                          <option value="umum">Pengeluaran Umum</option>
                           {employees.map(emp => (
                             <option key={emp.name} value={emp.name}>Pengeluaran {emp.name.toUpperCase()}</option>
                           ))}
@@ -2966,6 +3006,7 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+                  <p className="text-[11px] text-neutral-400">Periode laporan: <b className="text-amber-400">{periodLabel(exportRange, selectedDate)}</b>{exportRange === 'mingguan' ? ' (7 hari terakhir)' : ''}</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                     <button onClick={() => exportToExcel()} className="flex items-center justify-center gap-2 p-3.5 bg-emerald-600/15 text-emerald-400 border border-emerald-500/30 rounded-xl font-bold text-xs">
                       <Download size={18} /> Download Excel ({exportRange})
