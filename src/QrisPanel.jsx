@@ -4,7 +4,7 @@ import { isNative, QrisListener } from './qrisBridge.js';
 import { umumkanQris, suaraAktif, setSuaraAktif, pasangBukaKunciAudio } from './suaraKasir.js';
 
 // Selalu dipasang (supaya pendengar notifikasi tetap hidup), kartunya hanya tampil kalau `tampil` = true.
-export default function QrisPanel({ supabase, sendOrQueue, employee, todayStr, transactions, alert, tampil }) {
+export default function QrisPanel({ supabase, sendOrQueue, employee, todayStr, transactions, alert, tampil, onTutup }) {
   const [daftar, setDaftar] = useState([]);
   const [izin, setIzin] = useState(null); // null = belum tahu, true/false
   const [suara, setSuara] = useState(suaraAktif());
@@ -81,14 +81,16 @@ export default function QrisPanel({ supabase, sendOrQueue, employee, todayStr, t
   const selisih = totalMasuk - totalKasir;
 
   return (
-    <div className="bg-[#141414] border border-[#262626] rounded-2xl p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-extrabold text-white">QRIS Masuk (GoPay Merchant)</p>
-        <button onClick={() => { const v = !suara; setSuara(v); setSuaraAktif(v); }}
-          className={`px-3 py-1 rounded-lg text-[11px] font-bold ${suara ? 'bg-amber-500 text-black' : 'bg-black border border-neutral-700 text-neutral-400'}`}>
-          Suara {suara ? 'ON' : 'OFF'}
-        </button>
+    <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-start justify-center p-4 overflow-y-auto" onClick={onTutup}>
+    <div className="w-full max-w-md mt-16 bg-[#141414] border border-[#262626] rounded-2xl p-4 space-y-3" onClick={(e) => e.stopPropagation()}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-extrabold text-white">Pengaturan QRIS (GoPay Merchant)</p>
+        <button onClick={onTutup} className="px-3 py-1 rounded-lg text-[11px] font-bold bg-black border border-neutral-700 text-neutral-300">Tutup</button>
       </div>
+      <button onClick={() => { const v = !suara; setSuara(v); setSuaraAktif(v); }}
+        className={`w-full py-2 rounded-xl text-xs font-bold ${suara ? 'bg-amber-500 text-black' : 'bg-black border border-neutral-700 text-neutral-400'}`}>
+        Suara QRIS: {suara ? 'ON' : 'OFF'}
+      </button>
 
       {!tabelAda && <p className="text-[11px] text-red-400">Tabel qris_masuk belum ada. Jalankan file migrasi-qris-masuk.sql di Supabase.</p>}
       {isNative && izin === false && (
@@ -118,6 +120,7 @@ export default function QrisPanel({ supabase, sendOrQueue, employee, todayStr, t
       <p className="text-[10px] text-neutral-500">Tombol "Catat" membuat transaksi QRIS. Kalau Anda sudah mencatatnya lewat formulir, jangan ditekan agar tidak dobel.</p>
 
       <button onClick={uji} className="w-full py-2 bg-black border border-neutral-700 text-neutral-300 font-bold rounded-xl text-xs">Tes suara &amp; notifikasi (Rp35.000)</button>
+    </div>
     </div>
   );
 }

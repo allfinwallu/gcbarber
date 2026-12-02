@@ -135,6 +135,7 @@ export default function App() {
   // ---- Notifikasi di layar (pengganti kotak alert bawaan browser) ----
   // Semua pemanggilan alert(...) di komponen ini otomatis memakai notifikasi ini.
   const [toasts, setToasts] = useState([]);
+  const [showQris, setShowQris] = useState(false); // jendela pengaturan QRIS (tombol ⚙️ di header)
   const toastSeq = useRef(0);
   const dismissToast = (id) => setToasts(list => list.filter(t => t.id !== id));
   const alert = (msg) => {
@@ -1785,6 +1786,14 @@ export default function App() {
                 {layarMenyala ? '☀️' : '🌙'}
               </button>
             )}
+            <button
+              onClick={() => setShowQris(true)}
+              title="Pengaturan QRIS"
+              aria-label="Pengaturan QRIS"
+              className="p-2 rounded-xl bg-neutral-800 text-neutral-300 hover:text-white transition"
+            >
+              <Settings size={16} />
+            </button>
             {role === 'owner' ? (
               <button
                 onClick={keluarOwner}
@@ -1916,7 +1925,7 @@ export default function App() {
 
         <QrisPanel
           supabase={supabase} sendOrQueue={sendOrQueue} employee={selectedEmployee} todayStr={todayStr}
-          transactions={transactionsSrv} alert={alert} tampil={activeTab === 'pos' && role === 'karyawan'}
+          transactions={transactionsSrv} alert={alert} tampil={showQris} onTutup={() => setShowQris(false)}
         />
 
         {/* ========================================================= */}
