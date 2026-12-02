@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Bot, Scissors, Users, DollarSign, Calendar, FileText, Settings, 
   LogOut, Plus, Minus, Trash2, Edit2, CheckCircle, Share2, Upload, 
-  Shield, UserCheck, ShieldAlert, ShoppingBag, ArrowDownRight, Printer, RefreshCw, Wallet, Download, AlertCircle, FileSpreadsheet, TrendingUp, CreditCard, Banknote, ChevronDown, ChevronUp, Receipt, HelpCircle, Phone, Lock, Eye, EyeOff, Calculator, Ticket
+  Shield, UserCheck, ShieldAlert, ShoppingBag, ArrowDownRight, Printer, RefreshCw, Wallet, Download, AlertCircle, FileSpreadsheet, TrendingUp, CreditCard, Banknote, ChevronDown, ChevronUp, Receipt, HelpCircle, Phone, Lock, Eye, EyeOff, Calculator, Ticket, Palette
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import AiChat from './AiChat';
@@ -18,6 +18,42 @@ const saveCache = (obj) => { try { localStorage.setItem(CACHE_KEY, JSON.stringif
 const newQid = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'q' + Date.now() + Math.random().toString(36).slice(2, 10));
 // Tanggal "hari ini" menurut WIB (Asia/Jakarta), bukan UTC: jam 00.00-07.00 WIB tidak lagi dianggap kemarin.
 const wibDate = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+
+// ---- Tampilan / background (disimpan di server supaya sama di semua perangkat) ----
+const BG_KEY = 'gc_bg_v1';
+const BG_DEFAULT = { mode: 'default', color: '#0b1f1a', imageVer: 0, dim: 45, card: 'solid' };
+const BG_COLORS = [
+  { n: 'Hitam', c: '#000000' }, { n: 'Hijau Tua', c: '#0b1f1a' }, { n: 'Biru Malam', c: '#0b1530' },
+  { n: 'Marun', c: '#2a0d12' }, { n: 'Cokelat', c: '#241609' }, { n: 'Abu Tua', c: '#1c1c1e' }, { n: 'Ungu Tua', c: '#1c0f2e' },
+];
+const BG_CARD_ALPHA = { solid: 1, soft: 0.78, glass: 0.55 };
+const loadBg = () => { try { return JSON.parse(localStorage.getItem(BG_KEY) || '{}'); } catch (e) { return {}; } };
+const saveBgLocal = (o) => { try { localStorage.setItem(BG_KEY, JSON.stringify({ ...loadBg(), ...o })); } catch (e) {} };
+const isLightColor = (hex) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return false;
+  const n = parseInt(m[1], 16); const r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.5;
+};
+// Foto dari galeri diperkecil & dikompres dulu (maks ~450 KB) supaya ringan dikirim ke semua HP.
+const fileToBgDataUrl = (file) => new Promise((resolve, reject) => {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const k0 = Math.min(1, 1600 / Math.max(img.width, img.height));
+      let out = '';
+      for (const mul of [1, 0.8, 0.65, 0.5]) {
+        const w = Math.max(1, Math.round(img.width * k0 * mul)), h = Math.max(1, Math.round(img.height * k0 * mul));
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        cv.getContext('2d').drawImage(img, 0, 0, w, h);
+        for (const q of [0.78, 0.68, 0.58, 0.48]) { out = cv.toDataURL('image/jpeg', q); if (out.length <= 450000) { URL.revokeObjectURL(url); return resolve(out); } }
+      }
+      URL.revokeObjectURL(url); resolve(out);
+    } catch (e) { URL.revokeObjectURL(url); reject(e); }
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Gambar tidak bisa dibaca')); };
+  img.src = url;
+});
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 // Kolom nominal uang: otomatis memberi titik ribuan saat mengetik (2000 -> 2.000).
@@ -56,6 +92,12 @@ const isRetryable = (res) => {
 export default function App() {
   const [role, setRole] = useState('karyawan'); // langsung masuk dashboard kapster; owner lewat tombol di header + PIN
   const [showOwnerPin, setShowOwnerPin] = useState(false);
+  // Background: bgSaved = yang berlaku di semua perangkat; bgDraft = pratinjau saat owner sedang mengedit
+  const [bgSaved, setBgSaved] = useState(() => ({ ...BG_DEFAULT, ...(loadBg().config || {}) }));
+  const [bgImageSaved, setBgImageSaved] = useState(() => loadBg().image || '');
+  const [bgDraft, setBgDraft] = useState(null);
+  const [bgBusy, setBgBusy] = useState(false);
+
   // ---- Notifikasi di layar (pengganti kotak alert bawaan browser) ----
   // Semua pemanggilan alert(...) di komponen ini otomatis memakai notifikasi ini.
   const [toasts, setToasts] = useState([]);
@@ -231,7 +273,7 @@ export default function App() {
     try {
       const [empRes, setRes] = await Promise.all([
         supabase.from('employees').select('name,ratio,base_salary,active').order('id', { ascending: true }),
-        supabase.from('settings').select('key,value')
+        supabase.from('settings').select('key,value').neq('key', 'bg_image')
       ]);
       if (empRes.data && empRes.data.length > 0) {
         const emps = empRes.data.map(r => ({
@@ -245,10 +287,24 @@ export default function App() {
         saveCache({ employees: emps });
       }
       if (setRes.data) {
+        let cfgServer = null;
         setRes.data.forEach(row => {
           if (row.key === 'can_view_other_earnings') { setCanViewOtherEarnings(String(row.value) === 'true'); saveCache({ canView: String(row.value) === 'true' }); }
           if (row.key === 'wa_number' && row.value) { setWaNumber(String(row.value)); saveCache({ waNumber: String(row.value) }); }
+          if (row.key === 'bg_config' && row.value && typeof row.value === 'object') { cfgServer = { ...BG_DEFAULT, ...row.value }; }
         });
+        if (cfgServer) {
+          setBgSaved(cfgServer);
+          saveBgLocal({ config: cfgServer });
+          // gambar besar hanya diunduh kalau versinya berbeda dari yang tersimpan di HP ini
+          if (cfgServer.mode === 'image' && cfgServer.imageVer && cfgServer.imageVer !== loadBg().imageVer) {
+            const { data: imgRow } = await supabase.from('settings').select('value').eq('key', 'bg_image').maybeSingle();
+            if (imgRow && imgRow.value && imgRow.value.data) {
+              setBgImageSaved(imgRow.value.data);
+              saveBgLocal({ image: imgRow.value.data, imageVer: imgRow.value.ver || cfgServer.imageVer });
+            }
+          }
+        }
       }
     } catch (e) {
       console.error('Error fetching settings:', e);
@@ -1558,6 +1614,56 @@ export default function App() {
   const backupDue = role === 'owner' && daysSinceBackup >= 7 && backupSnooze < todayStr;
   const tundaBackup = () => { try { localStorage.setItem(SNOOZE_KEY, todayStr); } catch (e) {} setBackupSnooze(todayStr); };
 
+  // ---- Background: nilai yang dipakai layar + aksi owner ----
+  const editingBg = role === 'owner' && activeTab === 'setting' && settingView === 'tampilan' && !!bgDraft;
+  const bgCfg = editingBg ? bgDraft.config : bgSaved;
+  const bgImg = editingBg ? bgDraft.image : bgImageSaved;
+  const bgBaseColor = bgCfg.mode === 'color' ? bgCfg.color : '#000000';
+  const bgHasImage = bgCfg.mode === 'image' && !!bgImg;
+  const bukaEditorBg = () => { setBgDraft({ config: { ...bgSaved }, image: bgImageSaved, imageChanged: false }); setSettingView('tampilan'); };
+  const ubahBg = (patch) => setBgDraft(d => ({ ...d, config: { ...d.config, ...patch } }));
+  const pilihGambarBg = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type || file.type.indexOf('image/') !== 0) { alert('File harus berupa gambar (JPG/PNG).'); return; }
+    try {
+      const data = await fileToBgDataUrl(file);
+      setBgDraft(d => ({ ...d, image: data, imageChanged: true, config: { ...d.config, mode: 'image' } }));
+    } catch (err) { alert('Gagal membaca gambar: ' + (err.message || err)); }
+  };
+  const simpanBg = async () => {
+    if (!bgDraft || bgBusy) return;
+    const cfg = { ...bgDraft.config };
+    const image = bgDraft.image;
+    if (cfg.mode === 'image' && !image) { alert('Pilih gambar dari galeri dulu.'); return; }
+    setBgBusy(true);
+    let serverOk = false;
+    try {
+      const uploadImage = cfg.mode === 'image' && (bgDraft.imageChanged || !cfg.imageVer);
+      if (uploadImage) cfg.imageVer = Date.now();
+      let ok = true;
+      if (uploadImage) {
+        const r = await supabase.rpc('save_setting', { p_pin: verifiedPin, p_key: 'bg_image', p_value: { ver: cfg.imageVer, data: image } });
+        ok = !r.error && r.data === true;
+      }
+      if (ok) {
+        const r2 = await supabase.rpc('save_setting', { p_pin: verifiedPin, p_key: 'bg_config', p_value: cfg });
+        ok = !r2.error && r2.data === true;
+      }
+      serverOk = ok;
+    } catch (err) { serverOk = false; }
+    // selalu berlaku di perangkat ini; perangkat lain ikut kalau server menerima
+    setBgSaved(cfg); setBgImageSaved(image);
+    saveBgLocal({ config: cfg, image, imageVer: cfg.imageVer });
+    setBgDraft(d => ({ ...d, config: cfg, imageChanged: serverOk ? false : d.imageChanged }));
+    setBgBusy(false);
+    alert(serverOk
+      ? 'Tampilan berhasil disimpan untuk semua perangkat.'
+      : 'Tampilan tersimpan di perangkat ini saja, karena server menolak (internet putus, PIN terkunci, atau file update-background.sql belum dijalankan di Supabase). Perangkat lain belum ikut berubah.');
+  };
+  useEffect(() => { document.body.style.backgroundColor = bgBaseColor; }, [bgBaseColor]);
+
   // Keluar dari mode Owner -> kembali ke dashboard kapster (tanpa layar menu awal)
   const keluarOwner = () => {
     setRole('karyawan');
@@ -1566,10 +1672,25 @@ export default function App() {
     setOwnerPinInput('');
     setVerifiedPin('');
     setShowOffice(false);
+    setSettingView('main');
+    setBgDraft(null);
   };
 
   return (
-    <div className="min-h-screen bg-black pb-28 text-white">
+    <div
+      className={`min-h-screen pb-28 text-white relative isolate ${bgCfg.card !== 'solid' ? 'gc-themed' : ''} ${bgCfg.card === 'glass' ? 'gc-glass' : ''}`}
+      style={{ '--gc-card-alpha': BG_CARD_ALPHA[bgCfg.card] || 1 }}
+    >
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 -z-10 pointer-events-none"
+        style={{
+          backgroundColor: bgBaseColor,
+          ...(bgHasImage ? { backgroundImage: `url("${bgImg}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}),
+        }}
+      >
+        {bgHasImage && <div className="absolute inset-0" style={{ backgroundColor: `rgba(0,0,0,${(bgCfg.dim || 0) / 100})` }} />}
+      </div>
       <header className="bg-gradient-to-b from-[#0b1f1a] to-[#0a0a0a] border-b-2 border-[#d4af37]/60 sticky top-0 z-50 shadow-lg shadow-black/50">
         <div className="flex justify-between items-center gap-2 px-4 py-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -3018,6 +3139,20 @@ export default function App() {
                       </div>
 
                       <div 
+                        onClick={bukaEditorBg}
+                        className="p-4 bg-black border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
+                      >
+                        <div className="flex items-center gap-3">
+                          <Palette size={20} className="text-amber-500" />
+                          <div>
+                            <p className="text-xs font-bold text-white">Tampilan & Background</p>
+                            <p className="text-[10px] text-neutral-400">{bgSaved.mode === 'default' ? 'Bawaan' : bgSaved.mode === 'color' ? 'Warna polos' : 'Gambar dari galeri'} • berlaku di semua perangkat</p>
+                          </div>
+                        </div>
+                        <span className="text-neutral-500 font-bold">›</span>
+                      </div>
+
+                      <div 
                         onClick={() => { setWaInput(waNumber); setSettingView('whatsapp'); }}
                         className="p-4 bg-black border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
                       >
@@ -3173,6 +3308,90 @@ export default function App() {
                           <button type="button" onClick={() => setShowAddBarberModal(false)} className="flex-1 py-3 bg-neutral-900 text-neutral-400 font-bold rounded-xl text-xs">Batal</button>
                         </div>
                       </form>
+                    </div>
+                  </div>
+                )}
+
+                {settingView === 'tampilan' && bgDraft && (
+                  <div className="bg-[#141414] border border-[#262626] rounded-3xl p-6 space-y-5">
+                    <button onClick={() => setSettingView('main')} className="text-xs font-bold text-amber-500">← Kembali</button>
+                    <div>
+                      <h3 className="text-base font-bold text-white">Tampilan & Background</h3>
+                      <p className="text-[11px] text-neutral-400">Perubahan langsung terlihat di layar ini sebagai pratinjau. Ketuk <b className="text-neutral-200">Simpan</b> supaya berlaku di semua perangkat (HP kapster dan HP owner).</p>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      {[['default', 'Bawaan'], ['color', 'Warna'], ['image', 'Galeri']].map(([m, label]) => (
+                        <button key={m} type="button" onClick={() => ubahBg({ mode: m })}
+                          className={`py-2.5 rounded-xl text-xs font-bold border transition ${bgDraft.config.mode === m ? 'bg-amber-500 text-black border-amber-500' : 'bg-black text-neutral-400 border-neutral-800'}`}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {bgDraft.config.mode === 'color' && (
+                      <div className="space-y-3">
+                        <p className="text-xs font-bold text-neutral-300">Pilih warna</p>
+                        <div className="grid grid-cols-4 gap-2">
+                          {BG_COLORS.map(c => (
+                            <button key={c.c} type="button" onClick={() => ubahBg({ color: c.c })} aria-label={c.n}
+                              className={`h-12 rounded-xl border-2 text-[9px] font-bold text-white/80 flex items-end justify-center pb-1 ${bgDraft.config.color.toLowerCase() === c.c ? 'border-amber-500' : 'border-neutral-700'}`}
+                              style={{ backgroundColor: c.c }}>
+                              {c.n}
+                            </button>
+                          ))}
+                          <label className="h-12 rounded-xl border-2 border-dashed border-neutral-600 text-[9px] font-bold text-neutral-300 flex flex-col items-center justify-center cursor-pointer">
+                            Lainnya
+                            <input type="color" value={bgDraft.config.color} onChange={(e) => ubahBg({ color: e.target.value })} className="sr-only" />
+                          </label>
+                        </div>
+                        {isLightColor(bgDraft.config.color) && (
+                          <p className="text-[11px] text-amber-400">Warna ini terang, tulisan putih di luar kartu bisa sulit dibaca. Disarankan pilih warna gelap.</p>
+                        )}
+                      </div>
+                    )}
+
+                    {bgDraft.config.mode === 'image' && (
+                      <div className="space-y-3">
+                        <p className="text-xs font-bold text-neutral-300">Gambar dari galeri</p>
+                        {bgDraft.image && (
+                          <div className="h-40 rounded-xl border border-neutral-700 bg-cover bg-center relative overflow-hidden" style={{ backgroundImage: `url("${bgDraft.image}")` }}>
+                            <div className="absolute inset-0" style={{ backgroundColor: `rgba(0,0,0,${(bgDraft.config.dim || 0) / 100})` }} />
+                          </div>
+                        )}
+                        <label className="w-full py-3 bg-black border border-amber-500/50 text-amber-400 font-bold rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer">
+                          <Upload size={16} /> {bgDraft.image ? 'Ganti gambar' : 'Pilih dari galeri'}
+                          <input type="file" accept="image/*" onChange={pilihGambarBg} className="sr-only" />
+                        </label>
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-[11px] text-neutral-400"><span>Gelapkan gambar (supaya tulisan jelas)</span><b className="text-neutral-200">{bgDraft.config.dim}%</b></div>
+                          <input type="range" min="0" max="80" step="5" value={bgDraft.config.dim} onChange={(e) => ubahBg({ dim: Number(e.target.value) })} className="w-full accent-amber-500" />
+                        </div>
+                        <p className="text-[10px] text-neutral-500">Foto otomatis diperkecil dan dikompres agar ringan dikirim ke semua HP.</p>
+                      </div>
+                    )}
+
+                    {bgDraft.config.mode !== 'default' && (
+                      <div className="space-y-2">
+                        <p className="text-xs font-bold text-neutral-300">Kartu & kotak isian</p>
+                        <div className="grid grid-cols-3 gap-2">
+                          {[['solid', 'Solid'], ['soft', 'Agak transparan'], ['glass', 'Transparan']].map(([k, label]) => (
+                            <button key={k} type="button" onClick={() => ubahBg({ card: k })}
+                              className={`py-2.5 px-1 rounded-xl text-[11px] font-bold border transition ${bgDraft.config.card === k ? 'bg-amber-500 text-black border-amber-500' : 'bg-black text-neutral-400 border-neutral-800'}`}>
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 gap-2 pt-1">
+                      <button onClick={simpanBg} disabled={bgBusy} className="w-full py-3 bg-amber-500 text-black font-extrabold rounded-xl text-xs disabled:opacity-60">
+                        {bgBusy ? 'Menyimpan...' : 'Simpan untuk semua perangkat'}
+                      </button>
+                      <button onClick={() => setBgDraft(d => ({ ...d, config: { ...BG_DEFAULT } }))} className="w-full py-3 bg-black border border-neutral-700 text-neutral-300 font-bold rounded-xl text-xs">
+                        Kembalikan ke bawaan
+                      </button>
                     </div>
                   </div>
                 )}
