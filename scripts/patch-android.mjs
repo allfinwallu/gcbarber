@@ -35,6 +35,23 @@ if (!mf.includes('QrisNotificationService')) {
   console.log('Manifest diperbarui');
 }
 
+// 2b) Izin untuk membangunkan layar & menampilkan notifikasi layar penuh
+{
+  let m = fs.readFileSync(manifestPath, 'utf8');
+  const izin = [
+    'android.permission.WAKE_LOCK',
+    'android.permission.USE_FULL_SCREEN_INTENT',
+    'android.permission.POST_NOTIFICATIONS',
+  ];
+  const baru = izin.filter((i) => !m.includes(i));
+  if (baru.length) {
+    const baris = baru.map((i) => `    <uses-permission android:name="${i}" />\n`).join('');
+    m = m.replace('<application', baris + '    <application');
+    fs.writeFileSync(manifestPath, m);
+    console.log('Izin ditambahkan:', baru.join(', '));
+  }
+}
+
 // 3) Tanda tangan tetap (supaya APK baru bisa menimpa APK lama tanpa uninstall)
 const gradlePath = 'android/app/build.gradle';
 let gr = fs.readFileSync(gradlePath, 'utf8');
