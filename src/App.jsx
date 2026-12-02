@@ -26,7 +26,8 @@ const BG_COLORS = [
   { n: 'Hitam', c: '#000000' }, { n: 'Hijau Tua', c: '#0b1f1a' }, { n: 'Biru Malam', c: '#0b1530' },
   { n: 'Marun', c: '#2a0d12' }, { n: 'Cokelat', c: '#241609' }, { n: 'Abu Tua', c: '#1c1c1e' }, { n: 'Ungu Tua', c: '#1c0f2e' },
 ];
-const BG_CARD_ALPHA = { solid: 1, soft: 0.78, glass: 0.55 };
+const BG_CARD_ALPHA = { solid: 1, soft: 0.72, glass: 0.42 };
+const BG_INNER_ALPHA = { solid: 1, soft: 0.65, glass: 0.38 };
 const loadBg = () => { try { return JSON.parse(localStorage.getItem(BG_KEY) || '{}'); } catch (e) { return {}; } };
 const saveBgLocal = (o) => { try { localStorage.setItem(BG_KEY, JSON.stringify({ ...loadBg(), ...o })); } catch (e) {} };
 const isLightColor = (hex) => {
@@ -1679,7 +1680,7 @@ export default function App() {
   return (
     <div
       className={`min-h-screen pb-28 text-white relative isolate ${bgCfg.card !== 'solid' ? 'gc-themed' : ''} ${bgCfg.card === 'glass' ? 'gc-glass' : ''}`}
-      style={{ '--gc-card-alpha': BG_CARD_ALPHA[bgCfg.card] || 1 }}
+      style={{ '--gc-card-alpha': BG_CARD_ALPHA[bgCfg.card] ?? 1, '--gc-inner-alpha': BG_INNER_ALPHA[bgCfg.card] ?? 1 }}
     >
       <div
         aria-hidden="true"
