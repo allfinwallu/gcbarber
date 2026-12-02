@@ -1,33 +1,46 @@
-# Panduan Update GC Barber (paket ini)
+# Panduan Update GC Barber — Laporan Pengeluaran & Periode Seragam
 
 ## Apa yang berubah
 | File | Perubahan |
 |---|---|
-| `src/App.jsx` | Laporan Excel dan WhatsApp sekarang punya baris Voucher (jumlah dan total). Excel juga punya sheet "Voucher". |
-| `index.html` | Ikon tab browser diperbaiki. `OWNER_PIN: "1234"` dihapus. |
-| `supabase.sql` (BARU) | Cadangan struktur database. **Hanya disimpan, jangan dijalankan di database yang sekarang.** |
-| `cek-rls.sql` (BARU) | Pemeriksa keamanan database. Hanya membaca. |
+| `src/App.jsx` | (1) Satu aturan periode untuk semua tab, Excel, dan WhatsApp. (2) Pengeluaran sekarang dikelompokkan **Owner / Kapster / Umum**. (3) Excel punya sheet baru **Rekap Pengeluaran**. (4) WhatsApp punya tabel total pengeluaran + perbandingan periode. |
+| `migrasi-laporan-pengeluaran.sql` (BARU) | View dan fungsi SQL untuk laporan pengeluaran. Hanya menambah, tidak mengubah data. |
+| `supabase.sql` | Ditambah bagian 6 (salinan SQL di atas) untuk cadangan. Tetap **jangan dijalankan** di database yang sedang dipakai. |
+| `PANDUAN-UPDATE.md` | Panduan ini. |
 
 File lain tidak berubah.
 
-## Langkah 1 — Unggah ke GitHub (sekitar 5 menit)
+## Aturan periode (sama di mana-mana)
+- **Harian** = tanggal terpilih (bawaan: hari ini).
+- **Mingguan** = 7 hari terakhir: tanggal terpilih mundur 6 hari sampai tanggal terpilih. Contoh acuan 2 Des 2026 → 26 Nov – 2 Des 2026.
+- **Bulanan** = tanggal 1 sampai akhir bulan dari tanggal terpilih.
+- Sebelumnya aturan ini ditulis ulang di sekitar 8 tempat berbeda. Sekarang hanya satu, jadi angka di tab Kas, Rekap, Gaji, Excel, dan WhatsApp selalu sama.
+
+## Pengeluaran Umum
+- Di form pengeluaran (kapster dan owner) ada pilihan baru **Umum (kebutuhan toko)**, misalnya listrik, air, beli perlengkapan toko.
+- Pengeluaran lama tanpa nama tetap dianggap **Owner**. Data lama tidak berubah.
+- Tabel Rekap Pengeluaran menampilkan kolom Owner, Kapster, Umum, dan Total untuk harian, mingguan, bulanan.
+
+## Isi laporan baru
+**Excel** (urutan sheet): Ringkasan, **Rekap Pengeluaran** (baru), Per Kapster, Rincian Layanan, Transaksi, Pengeluaran (sekarang ada kolom Kelompok dan subtotal), Voucher, Tabungan. Nama file memuat rentang tanggal, misalnya `Laporan_RekapGCBangAll_mingguan_2026-11-26_sd_2026-12-02.xlsx`.
+
+**WhatsApp**: total pengeluaran (tunai/QRIS), lalu Owner, Kapster (per nama), Umum. Untuk laporan harian ada rincian tiap pengeluaran. Di bagian bawah ada perbandingan pengeluaran harian, mingguan, bulanan.
+
+## Langkah 1 — Unggah ke GitHub
 1. Ekstrak zip ini di komputer.
-2. Buka repository GitHub Anda, lalu masuk ke folder utama.
-3. Klik **Add file → Upload files**.
-4. Seret **hanya 4 file** ini dari hasil ekstrak: `index.html`, `supabase.sql`, `cek-rls.sql`, `PANDUAN-UPDATE.md`.
-5. Klik **Commit changes**.
-6. Untuk `App.jsx`: buka folder `src` di GitHub, klik **Add file → Upload files**, seret `src/App.jsx`, lalu **Commit changes**. Jika diminta mengganti file, pilih ya.
-7. Tunggu 1–2 menit sampai hosting (Vercel/Netlify/dll.) selesai memproses ulang otomatis.
+2. Buka repository GitHub, folder utama → **Add file → Upload files**. Seret 3 file: `migrasi-laporan-pengeluaran.sql`, `supabase.sql`, `PANDUAN-UPDATE.md`. Klik **Commit changes**.
+3. Buka folder `src` → **Add file → Upload files** → seret `src/App.jsx` → **Commit changes**. Pilih ya jika diminta mengganti file.
+4. Tunggu 1–2 menit sampai hosting selesai memproses ulang.
 
 ## Langkah 2 — Cek aplikasi
-1. Buka aplikasi, lalu tarik layar untuk menyegarkan (kadang perlu 2x).
-2. Tab browser sekarang menampilkan logo GC.
-3. Masuk Owner → Setting → **Kirim WhatsApp**. Baris "🎟️ VOUCHER" muncul.
-4. Unduh Excel. Ada baris voucher di sheet Ringkasan dan sheet baru "Voucher".
+1. Buka aplikasi, tarik layar untuk menyegarkan (kadang perlu 2x).
+2. Owner → Setting → Export Laporan. Pilih **Mingguan**: tulisan "Periode laporan" harus menampilkan 7 hari sampai hari ini.
+3. Catat satu pengeluaran dengan pilihan **Umum**, lalu unduh Excel dan buka sheet **Rekap Pengeluaran**.
+4. Tekan **Kirim Rekap ke WhatsApp** dan cek baris Owner / Kapster / Umum.
 
-## Langkah 3 — Pemeriksaan keamanan Supabase (opsional tapi disarankan)
-1. Buka Supabase → **SQL Editor** → **New query**.
-2. Tempel isi `cek-rls.sql` → **Run**. File ini hanya membaca.
-3. Salin 3 tabel hasilnya ke Claude untuk diperiksa.
+## Langkah 3 — SQL (opsional, untuk laporan lewat Supabase)
+1. Supabase → **SQL Editor** → **New query**.
+2. Tempel isi `migrasi-laporan-pengeluaran.sql` → **Run**. Aman: hanya menambah view dan fungsi baru.
+3. Coba: `select * from public.v_rekap_pengeluaran_periode;` atau `select * from public.laporan_pengeluaran('mingguan');`
 
-Simpan `supabase.sql` sebagai cadangan. Jalankan hanya di proyek Supabase baru yang kosong, lalu ganti PIN awal `1234` segera.
+Aplikasi tidak membutuhkan langkah 3 untuk berjalan. Langkah ini hanya untuk melihat laporan yang sama langsung dari database.
