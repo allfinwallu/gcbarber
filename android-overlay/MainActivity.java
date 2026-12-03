@@ -18,12 +18,34 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(QrisListenerPlugin.class);
         super.onCreate(savedInstanceState);
         tampilDiLayarKunci();
+        QrisForegroundService.mulai(this);
         mintaIzinNotifikasi();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 7001) {
+            QrisForegroundService.mulai(this);
+            mintaOverlay();
+        }
+    }
+
+    /** SYSTEM_ALERT_WINDOW: buka halaman "Tampil di atas aplikasi lain" bila belum diizinkan. */
+    private void mintaOverlay() {
+        if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(this)) {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     @Override
     public void onResume() {
         super.onResume();
+        QrisForegroundService.mulai(this);
         cekIzinFullScreen();
     }
 
@@ -41,10 +63,12 @@ public class MainActivity extends BridgeActivity {
 
     /** Android 13+: notifikasi (termasuk yang membangunkan layar) butuh izin dari pengguna. */
     private void mintaIzinNotifikasi() {
-        if (Build.VERSION.SDK_INT < 33) return;
+        if (Build.VERSION.SDK_INT < 33) { mintaOverlay(); return; }
         String izin = "android.permission.POST_NOTIFICATIONS";
         if (ContextCompat.checkSelfPermission(this, izin) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, new String[]{izin}, 7001);
+        } else {
+            mintaOverlay();
         }
     }
 

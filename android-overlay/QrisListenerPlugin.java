@@ -32,6 +32,7 @@ public class QrisListenerPlugin extends Plugin {
     @Override
     public void load() {
         instance = this;
+        QrisForegroundService.mulai(getContext());
     }
 
     @Override

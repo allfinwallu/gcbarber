@@ -60,6 +60,10 @@ public class QrisNotificationService extends NotificationListenerService {
 
         JSONObject o = QrisStore.add(getApplicationContext(), pkg, judul, isi, now);
         if (o != null) {
+            Long nominal = QrisParser.nominal(judul, isi);
+            if (nominal != null) {
+                QrisAlerter.get(getApplicationContext()).umumkan("qris-" + o.optString("id"), nominal, false);
+            }
             QrisListenerPlugin.kirim(o);
             bangunkanLayar(judul, isi);
         }
@@ -126,6 +130,11 @@ public class QrisNotificationService extends NotificationListenerService {
             nm.notify(NOTIF_ID, b.build());
         } catch (Exception ignored) {
         }
+    }
+
+    @Override
+    public void onListenerConnected() {
+        QrisForegroundService.mulai(getApplicationContext());
     }
 
     @Override

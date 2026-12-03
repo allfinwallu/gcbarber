@@ -36,6 +36,7 @@ final class QrisStore {
                 o.put("title", title);
                 o.put("text", text);
                 o.put("time", time);
+                o.put("spoken", QrisParser.nominal(title, text) != null); // sudah dibunyikan native
                 JSONArray lama = read(c);
                 JSONArray baru = new JSONArray();
                 for (int i = Math.max(0, lama.length() - (MAKS - 1)); i < lama.length(); i++) baru.put(lama.get(i));
