@@ -5,8 +5,8 @@ import {
   Shield, UserCheck, ShieldAlert, ShoppingBag, ArrowDownRight, Printer, RefreshCw, Wallet, Download, AlertCircle, FileSpreadsheet, TrendingUp, CreditCard, Banknote, ChevronDown, ChevronUp, Receipt, HelpCircle, Phone, Lock, Eye, EyeOff, Calculator, Ticket, Palette
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
-import AiChat from './AiChat';
-import KantorAI from './KantorAI';
+import KantorAI, { OfficeIcon } from './KantorAI';
+import { useOfficeEvents } from './useOfficeEvents';
 import QrisPanel from './QrisPanel';
 import * as XLSX from 'xlsx';
 
@@ -187,6 +187,8 @@ export default function App() {
   // `savings` hanya setoran, dipakai untuk rekap harian / laci kapster. Pengambilan hanya mengurangi TOTAL TERKUMPUL.
   const savingsAll = [...pendingRows('savings', savingsSrv), ...savingsSrv];
   const savings = savingsAll.filter(s => Number(s.amount) > 0);
+  // Kantor AI 3D: mengamati input baru (transaksi/pengeluaran) untuk dianimasikan. Hanya membaca data.
+  const { events: officeEvents, consume: consumeOfficeEvents } = useOfficeEvents(transactions, expenses);
   const [deletedLog, setDeletedLog] = useState([]); // log transaksi yang dihapus (tabel deleted_transactions)
 
   // Pengaman klik ganda: selama satu simpanan masih dikirim, tekanan berikutnya diabaikan
@@ -3617,20 +3619,12 @@ export default function App() {
       {(role === 'owner' || role === 'karyawan') && (
         <>
           {!showOffice && (
-            <AiChat
-              role={role}
-              pin={verifiedPin}
-              me={role === 'karyawan' ? selectedEmployee : ''}
-              onSaved={fetchData}
-            />
-          )}
-          {!showOffice && (
             <button
               onClick={() => setShowOffice(true)}
               aria-label="Kantor AI"
-              className="fixed right-4 bottom-[9.5rem] z-[60] w-11 h-11 rounded-full bg-sky-500 text-black shadow-xl flex items-center justify-center"
+              className="fixed right-4 bottom-[9.5rem] z-[60] w-12 h-12 rounded-full bg-[#141414] border-2 border-sky-500 shadow-xl flex items-center justify-center"
             >
-              <Bot size={22} />
+              <OfficeIcon pulse={officeEvents.length > 0} />
             </button>
           )}
           {showOffice && (
@@ -3640,6 +3634,13 @@ export default function App() {
               me={role === 'karyawan' ? selectedEmployee : ''}
               onSaved={fetchData}
               onClose={() => setShowOffice(false)}
+              transactions={transactions}
+              expenses={expenses}
+              employees={employees}
+              canView={canViewOtherEarnings}
+              todayStr={todayStr}
+              events={officeEvents}
+              consume={consumeOfficeEvents}
             />
           )}
         </>
