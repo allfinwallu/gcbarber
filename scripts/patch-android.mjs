@@ -42,6 +42,11 @@ if (!mf.includes('QrisNotificationService')) {
     'android.permission.WAKE_LOCK',
     'android.permission.USE_FULL_SCREEN_INTENT',
     'android.permission.POST_NOTIFICATIONS',
+    'android.permission.ACCESS_NETWORK_STATE',
+    'android.permission.FOREGROUND_SERVICE',
+    'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
+    'android.permission.SYSTEM_ALERT_WINDOW',
+    'android.permission.RECEIVE_BOOT_COMPLETED',
   ];
   const baru = izin.filter((i) => !m.includes(i));
   if (baru.length) {
@@ -67,4 +72,55 @@ if (!gr.includes('android-signing')) {
     }`);
   fs.writeFileSync(gradlePath, gr);
   console.log('build.gradle diperbarui');
+}
+
+// 4) Foreground Service (notifikasi permanen) + pemulai saat HP menyala + akses mesin TTS
+{
+  let m = fs.readFileSync(manifestPath, 'utf8');
+  if (!m.includes('QrisForegroundService')) {
+    const komponen = `
+        <service
+            android:name=".QrisForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Mendengarkan pembayaran QRIS masuk dan membacakannya" />
+        </service>
+
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+`;
+    m = m.replace('</application>', komponen + '    </application>');
+    fs.writeFileSync(manifestPath, m);
+    console.log('Foreground service didaftarkan');
+  }
+  m = fs.readFileSync(manifestPath, 'utf8');
+  if (!m.includes('TTS_SERVICE')) {
+    const q = `    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+`;
+    m = m.replace('<application', q + '    <application');
+    fs.writeFileSync(manifestPath, m);
+    console.log('queries TTS ditambahkan');
+  }
+}
+
+// 5) OkHttp (WebSocket Supabase Realtime di service)
+{
+  let g = fs.readFileSync(gradlePath, 'utf8');
+  if (!g.includes('okhttp')) {
+    g = g.replace(/dependencies\s*\{/, "dependencies {\n    implementation 'com.squareup.okhttp3:okhttp:4.12.0'");
+    fs.writeFileSync(gradlePath, g);
+    console.log('okhttp ditambahkan');
+  }
 }
