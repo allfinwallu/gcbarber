@@ -27,7 +27,7 @@ export default function QrisPanel({ supabase, sendOrQueue, employee, todayStr, t
     const hasil = bacaNotifikasi({ judul: ev.title, teks: ev.text });
     if (hasil) {
       const basi = Date.now() - Number(ev.time || 0) > 120000; // notifikasi lama (aplikasi baru dibuka): jangan dibunyikan
-      if (!basi) umumkanQris(hasil.nominal);
+      if (!basi && !ev.spoken) umumkanQris(hasil.nominal); // ev.spoken: sudah dibunyikan native (FGS)
       ref.current.alert(`✓ QRIS masuk ${rupiah(hasil.nominal)}`);
       const row = {
         __qid: 'qris-' + ev.id,
