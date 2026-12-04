@@ -1,6 +1,7 @@
 // Mesin 3D isometrik "Kantor GC Barber" v8 — murni canvas 2D, tanpa library tambahan.
 // v9: GRAFIK HD HALUS (bukan pixel lagi): adegan digambar langsung di resolusi penuh layar (anti-alias), latar langit mengikuti jam asli (siang/senja/malam).
 // v9: Kepala karikatur (foto wajah) kini digambar BERSAMA badan pada urutan kedalaman yang sama, jadi tertutup tembok/furnitur di depannya.
+// v9.12: Perbaikan depth-sort sofa, bantal, bangku, dan kasur (dipecah per bagian agar karakter duduk & tidur tidak tenggelam).
 // v8 (gaya hangat dipertahankan):
 // - Lantai bertekstur (papan kayu, karpet, keramik catur), dinding krem + lis kayu, sekat kayu hangat.
 // - Lampu hangat per ruangan (cahaya lembut), label nama dengan titik status, balon bicara putih rapi.
@@ -1095,16 +1096,14 @@ export function createOffice(canvas) {
     box(0.05, 6.55, 1.6, 0.3, 0.3, 0.12, '#27272a');
   });
 
-  // Sofa Tunggu
+  // Sofa Tunggu (dudukan & bantal di z1=0.50 agar sejajar pijakan duduk z0=0.50, tidak menimpa karakter)
   item(2.4, 0.1, 0, 4.85, 0.98, 0.5, () => {
     floorShadow(2.4, 0.1, 2.45, 0.88, 0.24, 0.05);
     box(2.4, 0.1, 0, 2.45, 0.88, 0.5, '#9a3412');
-  });
-  item(2.4, 0.1, 0.5, 4.85, 0.36, 1.2, () => box(2.4, 0.1, 0.5, 2.45, 0.26, 0.7, '#7c2d12'));
-  item(2.55, 0.38, 0.5, 4.7, 0.92, 0.65, () => {
     box(2.58, 0.38, 0.5, 1.0, 0.52, 0.13, '#c2410c');
     box(3.66, 0.38, 0.5, 1.0, 0.52, 0.13, '#c2410c');
   });
+  item(2.4, 0.1, 0.5, 4.85, 0.36, 1.2, () => box(2.4, 0.1, 0.5, 2.45, 0.26, 0.7, '#7c2d12'));
   plant(0.45, 0.45, 0.95);
   plant(4.5, 7.5, 1.05);
 
@@ -1233,13 +1232,21 @@ export function createOffice(canvas) {
   });
 
   // 5. Kamar Tidur Cewe (Rina & Sari) & Kamar Tidur Cowo (Kapster & Staf)
+  // Dipecah per bagian (rangka+matras z1=0.52, headboard, bantal) agar karakter tidur (z0=0.52) tidak tenggelam di dalam kotak kasur!
   const makeBed = (x, y, w, d, blanketColor, frameColor = '#78350f') => {
-    item(x, y, 0, x + w, y + d, 0.82, () => {
+    // 1) Rangka bawah & matras (z1 = 0.52 -> tepat di bawah karakter tidur z0 = 0.52)
+    item(x, y, 0, x + w, y + d, 0.52, () => {
       floorShadow(x, y, w, d, 0.24, 0.05);
       box(x, y, 0, w, d, 0.34, frameColor);
-      box(x, y, 0.34, w, 0.14, 0.45, frameColor);
       box(x + 0.05, y + 0.14, 0.34, w - 0.1, d - 0.18, 0.18, '#f8fafc');
-      box(x + 0.05, y + 0.62, 0.52, w - 0.1, d - 0.68, 0.08, blanketColor);
+      box(x + 0.05, y + 0.62, 0.52, w - 0.1, d - 0.68, 0.03, blanketColor);
+    });
+    // 2) Kepala ranjang (headboard di ujung belakang y .. y+0.14)
+    item(x, y, 0.34, x + w, y + 0.14, 0.8, () => {
+      box(x, y, 0.34, w, 0.14, 0.45, frameColor);
+    });
+    // 3) Bantal kepala (di area kepala y+0.18 .. y+0.52, z1=0.63)
+    item(x + 0.15, y + 0.18, 0.52, x + w - 0.15, y + 0.52, 0.63, () => {
       box(x + 0.15, y + 0.18, 0.52, w - 0.3, 0.34, 0.11, '#e2e8f0');
     });
   };
@@ -1332,10 +1339,11 @@ export function createOffice(canvas) {
     });
     box(3.65, 11.82, 0.86, 0.28, 0.28, 0.26, '#f59e0b');
   });
-  const stool = (cx, cy) => item(cx - 0.25, cy - 0.25, 0, cx + 0.25, cy + 0.25, 0.52, () => {
+  // Bangku makan (z1 = 0.50 agar karakter duduk z0 = 0.50 selalu dirender di atas bangku)
+  const stool = (cx, cy) => item(cx - 0.25, cy - 0.25, 0, cx + 0.25, cy + 0.25, 0.5, () => {
     floorShadow(cx - 0.24, cy - 0.24, 0.48, 0.48, 0.22, 0.03);
-    box(cx - 0.22, cy - 0.22, 0, 0.44, 0.44, 0.44, '#92400e');
-    box(cx - 0.25, cy - 0.25, 0.44, 0.5, 0.5, 0.07, '#fde68a');
+    box(cx - 0.22, cy - 0.22, 0, 0.44, 0.44, 0.43, '#92400e');
+    box(cx - 0.25, cy - 0.25, 0.43, 0.5, 0.5, 0.07, '#fde68a');
   });
   stool(3.0, 10.65); stool(4.6, 10.65);
   stool(3.0, 13.35); stool(4.6, 13.35);
@@ -1360,11 +1368,18 @@ export function createOffice(canvas) {
       box(sx + 0.15, 13.98, 0.95, 0.35, 0.04, 0.35, '#06b6d4', false);
     });
   }
-  item(8.3, 11.0, 0, 12.1, 11.88, 0.92, () => {
+  // Sofa Lounge dipecah jadi: 1) alas dudukan (z1=0.44), 2) sandaran belakang (y=11.0..11.24), 3) bantal kiri & kanan (di luar slot duduk game0/game1)
+  item(8.3, 11.0, 0, 12.1, 11.88, 0.44, () => {
     floorShadow(8.3, 11.0, 3.8, 0.85, 0.24, 0.05);
     box(8.3, 11.0, 0, 3.8, 0.85, 0.44, '#4338ca');
+  });
+  item(8.3, 11.0, 0.44, 12.1, 11.24, 0.92, () => {
     box(8.3, 11.0, 0.44, 3.8, 0.24, 0.48, '#312e81');
+  });
+  item(8.5, 11.24, 0.44, 8.95, 11.69, 0.66, () => {
     box(8.5, 11.24, 0.44, 0.45, 0.45, 0.22, '#f59e0b');
+  });
+  item(11.45, 11.24, 0.44, 11.9, 11.69, 0.66, () => {
     box(11.45, 11.24, 0.44, 0.45, 0.45, 0.22, '#06b6d4');
   });
   item(9.35, 12.6, 0, 11.05, 13.3, 0.66, () => {
@@ -1375,11 +1390,12 @@ export function createOffice(canvas) {
     box(10.35, 12.82, 0.48, 0.16, 0.16, 0.18, '#ef4444');
     box(10.6, 12.82, 0.48, 0.16, 0.16, 0.18, '#22c55e');
   });
-  item(7.2, 12.05, 0, 8.0, 12.85, 0.52, () => {
+  // Beanbag (z1 = 0.46 < z0 duduk 0.50 -> karakter tidak tenggelam)
+  item(7.2, 12.05, 0, 8.0, 12.85, 0.46, () => {
     floorShadow(7.2, 12.05, 0.8, 0.8, 0.22, 0.05);
     box(7.2, 12.05, 0, 0.8, 0.8, 0.46, '#f97316');
   });
-  item(12.35, 12.05, 0, 13.15, 12.85, 0.52, () => {
+  item(12.35, 12.05, 0, 13.15, 12.85, 0.46, () => {
     floorShadow(12.35, 12.05, 0.8, 0.8, 0.22, 0.05);
     box(12.35, 12.05, 0, 0.8, 0.8, 0.46, '#14b8a6');
   });
