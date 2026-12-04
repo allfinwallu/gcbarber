@@ -83,6 +83,10 @@ export function createDirector(office, getData, onLog) {
   const idleCancelers = new Map();
   const priorityRequested = new Set();
 
+  // Kapster yang di-OFF (libur): tidur di kasurnya sampai di-ON-kan lagi.
+  const offSet = new Set();
+  const isOff = (k) => offSet.has(k);
+
   function interruptActor(key) {
     priorityRequested.add(key);
     const fn = idleCancelers.get(key);
@@ -98,7 +102,9 @@ export function createDirector(office, getData, onLog) {
     });
   }
 
+  const wakeFlag = new Set();   // tanda "rutinitas harus berhenti menunggu" bila perubahan terjadi saat tidak sedang menunggu
   async function idleWait(key, sec) {
+    if (wakeFlag.delete(key)) return true;
     if (priorityRequested.has(key) || !alive()) return true;
     const { promise, cancel } = waitCancellable(sec);
     idleCancelers.set(key, cancel);
@@ -502,7 +508,9 @@ export function createDirector(office, getData, onLog) {
     }
     lastRealAt = Date.now();
     if (ev.kind === 'tx') {
-      const k = stationOf(ev.employee) || (A.molan.busy && !A.allfin.busy ? 'allfin' : A.allfin.busy && !A.molan.busy ? 'molan' : pickOne(['molan', 'allfin']));
+      const awake = ['molan', 'allfin'].filter((x) => !isOff(x));
+      const pool = awake.length ? awake : ['molan', 'allfin'];
+      const k = stationOf(ev.employee) || (pool.length === 1 ? pool[0] : A.molan.busy && !A.allfin.busy ? 'allfin' : A.allfin.busy && !A.molan.busy ? 'molan' : pickOne(pool));
       const label = stationOf(ev.employee) ? '' : ` (kapster ${ev.employee})`;
       log(`Input baru: ${SERVICE_SHORT(ev.service)} ${rp(ev.amount)} — ${ev.employee.toUpperCase()}${label}`);
       enqueue(() => runScene('potong rambut', (sc) => haircut(sc, k, ev)));
@@ -584,8 +592,8 @@ export function createDirector(office, getData, onLog) {
       const a = A[key];
       if (a.busy || priorityRequested.has(key)) { await wait(0.6); continue; }
 
-      // A. WAKTU SHOLAT / JUMATAN -> Ke Mushola dalam gedung
-      if (sched.mode === 'pray' || sched.mode === 'jumatan') {
+      // A. WAKTU SHOLAT / JUMATAN -> Ke Mushola dalam gedung (kapster yang OFF tetap tidur)
+      if (!isOff(key) && (sched.mode === 'pray' || sched.mode === 'jumatan')) {
         const rel = await a.acquire();
         try {
           if (priorityRequested.has(key)) continue;
@@ -609,14 +617,14 @@ export function createDirector(office, getData, onLog) {
 
       // B. MODE TIDUR ATAU JAM LARUT MALAM (00.00 - 08.00 WIB) -> Kamar Cewe & Cowo terpisah
       const { h } = getWibClock();
-      if (sched.mode === 'sleep' || (sched.mode === 'off' && h >= 0 && h < 8)) {
+      if (isOff(key) || sched.mode === 'sleep' || (sched.mode === 'off' && h >= 0 && h < 8)) {
         const rel = await a.acquire();
         try {
           if (priorityRequested.has(key)) continue;
           const bSpot = SPOTS[BED_BY_KEY[key]];
           if (a.act !== 'sleep') {
             await a.unsit();
-            a.say(a.look.gender === 'F' ? 'Istirahat dulu di kamar cewe 🌙' : 'Tidur dulu di kamar kapster 🌙', 2.0);
+            a.say(isOff(key) ? 'Aku off dulu ya, tidur 😴' : a.look.gender === 'F' ? 'Istirahat dulu di kamar cewe 🌙' : 'Tidur dulu di kamar kapster 🌙', 2.0);
             await a.walk(bSpot.x, bSpot.y);
             if (priorityRequested.has(key)) continue;
             a.face = DIR.YP;
@@ -624,7 +632,7 @@ export function createDirector(office, getData, onLog) {
           }
           await idleWait(key, rnd(12, 20));
           const curMode = getScheduleStatus(scheduleOverride).mode;
-          if ((curMode !== 'sleep' && curMode !== 'off') || priorityRequested.has(key)) {
+          if ((!isOff(key) && curMode !== 'sleep' && curMode !== 'off') || priorityRequested.has(key)) {
             a.act = 'idle';
           }
         } finally { rel(); }
@@ -698,7 +706,7 @@ export function createDirector(office, getData, onLog) {
     while (alive()) {
       const sched = getScheduleStatus(scheduleOverride);
       if (sched.mode === 'work') {
-        const free = ['molan', 'allfin'].filter((k) => !A[k].busy);
+        const free = ['molan', 'allfin'].filter((k) => !A[k].busy && !isOff(k));
         if (free.length && Date.now() - lastRealAt > 6000 && office.state.customers.length < 2) {
           const ak = pickOne(free);
           runScene('pelanggan santai', (sc) => haircut(sc, ak, null));
@@ -707,6 +715,17 @@ export function createDirector(office, getData, onLog) {
       await wait(rnd(16, 26));
     }
   }
+
+  function setBarberOff(key, off) {
+    if (key !== 'molan' && key !== 'allfin') return false;
+    if (off) offSet.add(key); else offSet.delete(key);
+    log(off ? `${A[key].name || key} OFF — tidur di kamar 😴` : `${A[key].name || key} masuk lagi ✂️`);
+    // putus rutinitas santai kapster ini supaya langsung pindah ke kasur / kembali ke kursi
+    const fn = idleCancelers.get(key);
+    if (fn) { idleCancelers.delete(key); fn(); } else wakeFlag.add(key);
+    return true;
+  }
+  const getOffKeys = () => [...offSet];
 
   function setScheduleMode(mode) {
     scheduleOverride = mode || 'auto';
@@ -721,7 +740,7 @@ export function createDirector(office, getData, onLog) {
   ambientLoop();
 
   return {
-    handleEvent, ask, summonToDesk, syncBoard, setScheduleMode,
+    handleEvent, ask, summonToDesk, syncBoard, setScheduleMode, setBarberOff, getOffKeys,
     stop() { dead = true; evQueue.length = 0; interruptAllIdle(); },
   };
 }

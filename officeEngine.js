@@ -1967,17 +1967,45 @@ export function createOffice(canvas) {
   }
   const rect = () => canvas.getBoundingClientRect();
   const clampZ = (z) => Math.max(1, Math.min(3, z));
-  const pinchInfo = () => {
-    const p = [...state.pts.values()];
-    return { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1, mx: (p[0].x + p[1].x) / 2, my: (p[0].y + p[1].y) / 2 };
+  // Batas geser: semakin besar zoom, semakin jauh boleh digeser; kantor tidak bisa "hilang" dari layar.
+  const clampPan = () => {
+    const z = state.zoom;
+    if (z <= 1.02) { state.panX = 0; state.panY = 0; return; }
+    const mx = state.w * (z - 1) * 0.5 + state.w * 0.1, my = state.h * (z - 1) * 0.5 + state.h * 0.1;
+    state.panX = Math.max(-mx, Math.min(mx, state.panX));
+    state.panY = Math.max(-my, Math.min(my, state.panY));
   };
+  // Kabari React (tombol zoom) paling banyak sekali per frame, bukan di setiap gerakan jari.
+  let zoomNotifyRaf = 0;
+  const notifyZoom = () => {
+    if (!state.onZoom || zoomNotifyRaf) return;
+    zoomNotifyRaf = requestAnimationFrame(() => { zoomNotifyRaf = 0; if (state.onZoom && !state.dead) state.onZoom(Math.round(state.zoom * 100) / 100); });
+  };
+  // Titik tengah dua jari, relatif terhadap kanvas
+  const pinchInfo = () => {
+    const p = [...state.pts.values()].slice(0, 2), r = rect();
+    return { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1, mx: (p[0].x + p[1].x) / 2 - r.left, my: (p[0].y + p[1].y) / 2 - r.top };
+  };
+  // Zoom ke satu titik layar (mx,my): titik di bawah jari/kursor tetap di tempatnya.
+  const zoomAt = (z1, mx, my, z0, pan0, m0) => {
+    const k = z1 / z0, cx = state.w / 2, cy = state.h / 2;
+    state.zoom = z1;
+    cam.S = state.baseS * z1;
+    state.panX = mx - cx - k * (m0.x - cx - pan0[0]);
+    state.panY = my - cy - k * (m0.y - cy - pan0[1]);
+    clampPan();
+    notifyZoom();
+  };
+  const resetPointers = () => { state.pts.clear(); state.pinch = null; state.drag = null; };
   const down = (e) => {
     const r = rect();
+    if (e.pointerType === 'mouse') { state.pts.clear(); state.pinch = null; }   // mouse tidak pernah dua titik
+    else if (state.pts.size >= 2 && !state.pts.has(e.pointerId)) return;          // jari ketiga diabaikan
     state.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
     if (state.pts.size >= 2) {   // cubit: dua jari
       const pi = pinchInfo();
-      state.pinch = { d0: pi.d, z0: state.zoom, mx0: pi.mx, my0: pi.my, pan0: [state.panX, state.panY] };
+      state.pinch = { d0: pi.d, z0: state.zoom, m0: { x: pi.mx, y: pi.my }, pan0: [state.panX, state.panY] };
       if (state.drag) state.drag.moved = true;
       return;
     }
@@ -1987,18 +2015,13 @@ export function createOffice(canvas) {
     if (state.pts.has(e.pointerId)) state.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (state.pinch && state.pts.size >= 2) {
       const pi = pinchInfo(), pz = state.pinch;
-      const z = clampZ(pz.z0 * pi.d / pz.d0);
-      state.zoom = z;
-      cam.S = state.baseS * z;                       // langsung ikut jari, tanpa jeda
-      if (z <= 1.02) { state.panX = 0; state.panY = 0; }
-      else { state.panX = pz.pan0[0] + (pi.mx - pz.mx0); state.panY = pz.pan0[1] + (pi.my - pz.my0); }
-      if (state.onZoom) state.onZoom(Math.round(z * 100) / 100);
+      zoomAt(clampZ(pz.z0 * pi.d / pz.d0), pi.mx, pi.my, pz.z0, pz.pan0, pz.m0);
       return;
     }
     const d = state.drag; if (!d) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     if (Math.hypot(dx, dy) > 6) d.moved = true;
-    if (d.moved && state.zoom > 1.02) { state.panX = d.pan0[0] + dx; state.panY = d.pan0[1] + dy; }
+    if (d.moved && state.zoom > 1.02) { state.panX = d.pan0[0] + dx; state.panY = d.pan0[1] + dy; clampPan(); }
   };
   const up = (e) => {
     if (e && e.pointerId !== undefined) state.pts.delete(e.pointerId);
@@ -2015,10 +2038,38 @@ export function createOffice(canvas) {
     const a = hit(d.px, d.py);
     if (a && state.onPick) state.onPick(a);
   };
+  const cancel = (e) => {
+    if (e && e.pointerId !== undefined && !state.pts.has(e.pointerId)) return;   // jari yang sudah lepas normal: abaikan
+    if (e && e.pointerId !== undefined) state.pts.delete(e.pointerId);
+    state.drag = null;
+    if (state.pts.size < 2) state.pinch = null;
+  };
+  // Pengaman: bila jari terakhir sudah lepas tapi pointerup tidak sampai (mis. jari keluar layar / gestur sistem),
+  // sisa "jari hantu" dibersihkan supaya sentuhan berikutnya tidak salah dianggap cubit.
+  const touchEnd = (e) => { if (!e.touches || e.touches.length === 0) resetPointers(); };
+  const blur = () => resetPointers();
+  // Roda mouse / trackpad (Ctrl+geser) untuk zoom di komputer
+  const wheel = (e) => {
+    e.preventDefault();
+    const r = rect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const z0 = state.zoom, z1 = clampZ(z0 * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
+    if (z1 === z0) return;
+    zoomAt(z1, mx, my, z0, [state.panX, state.panY], { x: mx, y: my });
+  };
+  // Safari iOS: cegah zoom halaman saat mencubit di atas kanvas
+  const noGesture = (e) => e.preventDefault();
+  canvas.style.touchAction = 'none';
   canvas.addEventListener('pointerdown', down);
   canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up);
-  canvas.addEventListener('pointercancel', (e) => { state.pts.delete(e.pointerId); state.drag = null; if (state.pts.size < 2) state.pinch = null; });
+  canvas.addEventListener('pointercancel', cancel);
+  canvas.addEventListener('lostpointercapture', cancel);
+  canvas.addEventListener('touchend', touchEnd);
+  canvas.addEventListener('touchcancel', touchEnd);
+  canvas.addEventListener('wheel', wheel, { passive: false });
+  canvas.addEventListener('gesturestart', noGesture);
+  canvas.addEventListener('gesturechange', noGesture);
+  window.addEventListener('blur', blur);
 
   api.destroy = () => {
     state.dead = true; cancelAnimationFrame(state.raf);
@@ -2026,6 +2077,15 @@ export function createOffice(canvas) {
     canvas.removeEventListener('pointerdown', down);
     canvas.removeEventListener('pointermove', move);
     canvas.removeEventListener('pointerup', up);
+    canvas.removeEventListener('pointercancel', cancel);
+    canvas.removeEventListener('lostpointercapture', cancel);
+    canvas.removeEventListener('touchend', touchEnd);
+    canvas.removeEventListener('touchcancel', touchEnd);
+    canvas.removeEventListener('wheel', wheel);
+    canvas.removeEventListener('gesturestart', noGesture);
+    canvas.removeEventListener('gesturechange', noGesture);
+    window.removeEventListener('blur', blur);
+    if (zoomNotifyRaf) cancelAnimationFrame(zoomNotifyRaf);
   };
   return api;
 }
