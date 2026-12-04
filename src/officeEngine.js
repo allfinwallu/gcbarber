@@ -15,7 +15,7 @@ import { FACES } from './officeFaces.js';
 import { SPRITES, SPRITE_META } from './officeSprites.js';
 
 // Spritesheet karakter 2D (grid 4x4: baris 0=idle, 1=walk, 2=work, 3=barber)
-// Otomatis dipakai untuk Molan, Allfin, Rina, dan Sari.
+// Otomatis dipakai untuk Molan, Allfin, Rina, Sari, Pak Budi, dan Bima.
 const spriteImgs = {};
 const spriteImg = (key) => {
   if (!key || !SPRITES[key] || typeof Image === 'undefined') return null;
@@ -612,7 +612,7 @@ function drawActor(a, t) {
   }
 
   // ===================== POSE BIASA =====================
-  // Jika karakter punya spritesheet (Molan, Allfin, Rina, Sari), gambar langsung dari spritesheet 2D
+  // Jika karakter punya spritesheet (Molan, Allfin, Rina, Sari, Budi, Bima), gambar langsung dari spritesheet 2D
   if (!a.cape && drawSpriteActor(a, t, bx, by, k, sh)) return;
   const walking = a.act === 'walk';
   const sw = walking ? Math.sin(a.phase) : 0;
