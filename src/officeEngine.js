@@ -32,14 +32,15 @@ function drawSpriteActor(a, t, bx, by, k, sh) {
   let stateName = 'idle';
   let fps = 4;
   if (a.act === 'walk') {
-    row = 1; stateName = 'walk'; fps = 8;
+    row = 1; stateName = 'walk'; fps = 0; // kecepatan langkah diatur lewat a.phase (sudah naik 9.5/detik saat jalan)
   } else if (a.act === 'cut' && meta.barber !== false && meta.rows >= 4) {
     row = 3; stateName = 'barber'; fps = 6;
   } else if (a.act === 'type' || a.act === 'game' || a.act === 'eat') {
     row = 0; stateName = 'idle'; fps = 4; // Pakai pose idle agar tidak dobel meja dengan meja 3D kantor
   }
   const maxF = (meta.frames && meta.frames[stateName]) || meta.cols;
-  const col = Math.floor((t * fps + a.phase) % maxF);
+  const pace = stateName === 'walk' ? 0.65 : 1; // jalan ~6 frame/detik = ±3 langkah/detik (halus, tidak ngebut)
+  const col = Math.floor((t * fps + a.phase * pace) % maxF);
   const fw = img.naturalWidth / meta.cols;
   const fh = img.naturalHeight / meta.rows;
   const drawH = k * 2.18;
