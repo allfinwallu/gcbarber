@@ -14,6 +14,8 @@
 
 import { FACES } from './officeFaces.js';
 import { SPRITES, SPRITE_META } from './officeSprites.js';
+import { SIT_SPRITES, SIT_META } from './officeSitSprites.js';
+import { SLEEP_SPRITES, SLEEP_META } from './officeSleepSprites.js';
 
 // Spritesheet karakter 2D (grid 4x4: baris 0=idle, 1=walk, 2=work, 3=barber)
 // Otomatis dipakai untuk Molan, Allfin, Rina, Sari, Pak Budi, dan Bima.
@@ -81,6 +83,95 @@ function drawSpriteActor(a, t, bx, by, k, sh) {
     }
     G.restore();
   }
+  return true;
+}
+
+// ---------- Pose DUDUK BERSILA (saat main game) & pose TIDUR (di kasur): satu gambar per karakter ----------
+const poseImgs = {};
+const poseImg = (kind, table, key) => {
+  if (!key || !table[key] || typeof Image === 'undefined') return null;
+  const id = kind + ':' + key;
+  let im = poseImgs[id];
+  if (!im) { im = new Image(); im.src = table[key]; poseImgs[id] = im; }
+  return im.complete && im.naturalWidth ? im : null;
+};
+
+// Duduk bersila di sofa / beanbag. Badan+kepala (di atas garis 'cut') bernapas & bergoyang halus,
+// kaki bersila + tangan di lutut diam. Saat act === 'game' badan condong ke layar & ada stik game di pangkuan.
+function drawSitPose(a, t, bx, by, k, sh) {
+  const img = poseImg('sit', SIT_SPRITES, a.key);
+  if (!img) return false;
+  const meta = SIT_META[a.key] || { cut: 0.66, scale: 1 };
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const drawH = k * 1.65 * (meta.scale || 1);
+  const drawW = drawH * (iw / ih);
+  const bean = !!(a.seat && a.seat.ay === 11.5);            // beanbag lebih rendah daripada sofa
+  const baseY = by - k * ZK * (bean ? 0.2 : 0.4) + k * 0.05;  // titik tumpu pantat di dudukan
+  const gaming = a.act === 'game';
+  const breathe = Math.sin(t * 2.2 + a.phase) * 0.012;
+  const sway = Math.sin(t * 1.1 + a.phase) * 0.012 + (gaming ? Math.sin(t * 6 + a.phase) * 0.018 : 0);
+  const cutPx = Math.round(ih * meta.cut);
+  const topH = drawH * meta.cut, botH = drawH - topH;
+
+  G.save();
+  G.translate(bx, baseY);
+  if (sh < 0) G.scale(-1, 1);
+  G.imageSmoothingEnabled = true;
+  G.imageSmoothingQuality = 'high';
+  // bayangan lembut di dudukan
+  G.beginPath(); G.ellipse(0, -k * 0.02, drawW * 0.46, k * 0.12, 0, 0, 7); G.fillStyle = 'rgba(0,0,0,0.18)'; G.fill();
+  // bagian bawah (kaki bersila) — diam
+  G.drawImage(img, 0, cutPx, iw, ih - cutPx, -drawW / 2, -botH, drawW, botH);
+  // bagian atas (badan + kepala) — napas, goyang, condong saat main game
+  G.save();
+  G.translate(0, -botH + 1);
+  G.rotate(sway + (gaming ? 0.035 : 0));
+  G.scale(1, 1 + breathe);
+  G.drawImage(img, 0, 0, iw, cutPx + 1, -drawW / 2, -topH, drawW, topH + 1);
+  G.restore();
+  // stik game di pangkuan (tombol berkedip)
+  if (gaming) {
+    const gx = drawW * 0.08, gy = -botH * 0.72;
+    G.save();
+    G.translate(gx, gy);
+    G.rotate(-0.12 + Math.sin(t * 9 + a.phase) * 0.04);
+    G.lineWidth = Math.max(1, k * 0.022);
+    G.strokeStyle = 'rgba(15,10,10,0.9)';
+    rrect(-k * 0.2, -k * 0.075, k * 0.4, k * 0.15, k * 0.06);
+    G.fillStyle = '#1f2937'; G.fill(); G.stroke();
+    G.fillStyle = '#9ca3af';
+    G.fillRect(-k * 0.14, -k * 0.012, k * 0.08, k * 0.024); G.fillRect(-k * 0.11, -k * 0.04, k * 0.024, k * 0.08);
+    const cols = ['#ef4444', '#22c55e', '#3b82f6', '#eab308'];
+    for (let i = 0; i < 4; i++) {
+      const on = Math.sin(t * 11 + i * 1.7 + a.phase) > 0.2;
+      G.beginPath(); G.arc(k * (0.08 + (i % 2) * 0.07), k * (-0.025 + Math.floor(i / 2) * 0.05), k * 0.017, 0, 7);
+      G.fillStyle = on ? cols[i] : '#4b5563'; G.fill();
+    }
+    G.restore();
+  }
+  G.restore();
+  return true;
+}
+
+// Tidur telentang di kasur (gambar sumber: kepala kanan-atas, kaki kiri-bawah = arah kasur DIR.YP).
+function drawSleepPose(a, t, cx, cy, k, sh) {
+  const img = poseImg('sleep', SLEEP_SPRITES, a.key);
+  if (!img) return false;
+  const meta = SLEEP_META[a.key] || { scale: 1 };
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const drawW = k * 1.55 * (meta.scale || 1);
+  const drawH = drawW * (ih / iw);
+  const breathe = 1 + Math.sin(t * 1.8 + a.phase) * 0.012;
+  G.save();
+  G.translate(cx, cy);
+  // bayangan di atas kasur
+  G.beginPath(); G.ellipse(0, drawH * 0.1, drawW * 0.42, drawH * 0.2, -0.45, 0, 7); G.fillStyle = 'rgba(0,0,0,0.16)'; G.fill();
+  if (sh > 0) G.scale(-1, 1);     // arah kasur lain -> cermin
+  G.scale(1, breathe);
+  G.imageSmoothingEnabled = true;
+  G.imageSmoothingQuality = 'high';
+  G.drawImage(img, -drawW / 2, -drawH * 0.56, drawW, drawH);
+  G.restore();
   return true;
 }
 
@@ -530,6 +621,7 @@ function drawActor(a, t) {
 
   // ===================== POSE TIDUR =====================
   if (a.act === 'sleep') {
+    { const c0 = pt(0, 0.1, 0.52); if (drawSleepPose(a, t, c0[0], c0[1], k, sh)) return; }
     const zb = 0.52, br = Math.sin(t * 2 + a.phase) * k * 0.012;
     const blanket = fem ? '#f472b6' : '#38bdf8';
     limb(pt(0, -0.3, zb + 0.16), pt(0, -0.05, zb + 0.16), k * 0.52, L.shirt);
@@ -614,6 +706,7 @@ function drawActor(a, t) {
 
   // ===================== POSE BIASA =====================
   // Jika karakter punya spritesheet (Molan, Allfin, Rina, Sari, Budi, Bima), gambar langsung dari spritesheet 2D
+  if (a.act === 'game' && a.sitting && !a.cape && drawSitPose(a, t, bx, by, k, sh)) return;
   if (!a.cape && drawSpriteActor(a, t, bx, by, k, sh)) return;
   const walking = a.act === 'walk';
   const sw = walking ? Math.sin(a.phase) : 0;
@@ -1782,7 +1875,7 @@ export function createOffice(canvas) {
 
   const STATUS_DOT = { type: '#4ade80', cut: '#4ade80', hold: '#4ade80', walk: '#fbbf24', pray: '#2dd4bf', sleep: '#818cf8', game: '#c084fc', eat: '#fb923c', idle: '#94a3b8' };
   function drawTag(a) {
-    const [sx, sy] = P(a.x, a.y, a.act === 'sleep' ? 1.15 : a.sitting ? 1.95 : 2.2);
+    const [sx, sy] = P(a.x, a.y, a.act === 'sleep' ? 1.6 : a.sitting ? 1.95 : 2.2);
     G.save();
     const actBadge = a.act === 'pray' ? 'Sholat' : a.act === 'sleep' ? 'Tidur' : a.act === 'game' ? 'Game' : a.act === 'eat' ? 'Makan/Ngopi' : '';
     const sub = actBadge || a.role || '';
@@ -2024,7 +2117,7 @@ export function createOffice(canvas) {
     const all = api.actors.filter((a) => a.alpha > 0.3);
     all.sort((p, q) => p.x + p.y - (q.x + q.y));
     for (const a of all) {
-      let topY = P(a.x, a.y, a.act === 'sleep' ? 1.15 : a.sitting ? 1.95 : 2.2)[1];
+      let topY = P(a.x, a.y, a.act === 'sleep' ? 1.6 : a.sitting ? 1.95 : 2.2)[1];
       if (a.tag) topY = drawTag(a);
       if (a.bubble) {
         const [sx] = P(a.x, a.y, 2);
