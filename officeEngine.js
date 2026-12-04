@@ -1,6 +1,7 @@
 // Mesin 3D isometrik "Kantor GC Barber" v8 — murni canvas 2D, tanpa library tambahan.
-// v8: GAYA PIXEL-ART HANGAT (terinspirasi kantor game isometrik):
-// - Seluruh adegan digambar di kanvas kecil lalu diperbesar tanpa blur (pixel tajam), latar malam biru tua.
+// v9: GRAFIK HD HALUS (bukan pixel lagi): adegan digambar langsung di resolusi penuh layar (anti-alias), latar langit mengikuti jam asli (siang/senja/malam).
+// v9: Kepala karikatur (foto wajah) kini digambar BERSAMA badan pada urutan kedalaman yang sama, jadi tertutup tembok/furnitur di depannya.
+// v8 (gaya hangat dipertahankan):
 // - Lantai bertekstur (papan kayu, karpet, keramik catur), dinding krem + lis kayu, sekat kayu hangat.
 // - Lampu hangat per ruangan (cahaya lembut), label nama dengan titik status, balon bicara putih rapi.
 // Mesin lama v4 — murni canvas 2D, tanpa library tambahan.
@@ -299,6 +300,37 @@ class Actor {
       }
     }
   }
+}
+
+// Gambar antrean foto wajah SEKARANG (dipanggil tepat setelah badan aktor, sebelum item berikutnya di depth-sort)
+const faceSmall = new WeakMap();
+function smallFace(img) {   // perkecil foto SEKALI (maks 160px) supaya tiap frame tidak menggambar ulang gambar besar
+  let c = faceSmall.get(img);
+  if (c) return c;
+  const sc = Math.min(1, 160 / img.naturalWidth);
+  c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * sc)); c.height = Math.max(1, Math.round(img.naturalHeight * sc));
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height);
+  faceSmall.set(img, c);
+  return c;
+}
+function flushPhotos(g) {
+  for (const q of photoQ) {
+    g.save();
+    g.globalAlpha = q.alpha;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low';
+    const src = smallFace(q.img), iw = src.width, ih = src.height;
+    if (q.clip) {
+      const { cx, cy, rx, ry } = q.clip;
+      g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.clip();
+      g.drawImage(src, q.crop[0] * iw, q.crop[1] * ih, q.crop[2] * iw, q.crop[3] * ih, cx - rx, cy - ry, rx * 2, ry * 2);
+    } else {
+      const w = q.w, h = w * ih / iw;
+      g.drawImage(src, q.x - w / 2, q.y - h, w, h);
+    }
+    g.restore();
+  }
+  photoQ.length = 0;
 }
 
 // ---------- karakter halus (digambar dengan kurva & garis tepi pixel, bukan kotak) ----------
@@ -618,7 +650,7 @@ function drawActor(a, t) {
 export function createOffice(canvas) {
   const ctx = canvas.getContext('2d');
   const state = {
-    w: 300, h: 300, dpr: 1, baseS: 14, zoom: 1, panX: 0, panY: 0,
+    w: 300, h: 300, dpr: 1, q: 1, pCam: { ox: 0, oy: 0, S: 0 }, camMoveT: 0, pinch: null, pts: new Map(), onZoom: null, slow: 0, fast: 0, baseS: 14, zoom: 1, panX: 0, panY: 0,
     t: 0, last: 0, raf: 0, dead: false, timers: [], floaters: [], parts: [],
     focus: null, doorOpen: 0, doorUntil: 0,
     board: {
@@ -843,11 +875,12 @@ export function createOffice(canvas) {
   api.setZoom = (z) => { state.zoom = z; state.panX = 0; state.panY = 0; };
   api.zoom = () => state.zoom;
   api.onPick = (fn) => { state.onPick = fn; };
+  api.onZoom = (fn) => { state.onZoom = fn; };
   api.dust = (x, y, z, color) => { state.parts.push({ x, y, z, vz: 0, vx: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.5) * 0.5, color, t: 0, life: 1.1 }); };
 
   function resize() {
     const r = canvas.getBoundingClientRect();
-    state.dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    state.dpr = Math.min(2, window.devicePixelRatio || 1) * (state.q || 1);   // q turun otomatis hanya jika perangkat lambat
     state.w = Math.max(80, r.width); state.h = Math.max(80, r.height);
     canvas.width = Math.round(state.w * state.dpr); canvas.height = Math.round(state.h * state.dpr);
     const sw = (state.w - 10) / (W + D);
@@ -1305,6 +1338,47 @@ export function createOffice(canvas) {
     return 'Rp' + n.toLocaleString('id-ID');
   };
 
+  // Urutan gambar furnitur statis dihitung SEKALI; tiap frame hanya menyisipkan karakter (jauh lebih ringan dari sort ulang semua benda)
+  let staticSorted = null, staticSB = null, staticN = -1;
+  function sortWithActors(actorItems) {
+    if (!staticSorted || staticN !== items.length) {
+      staticSorted = sortItems(items.slice());
+      staticSB = staticSorted.map(screenBounds);
+      staticN = items.length;
+    }
+    const E2 = 0.001;
+    const acts = actorItems.map((b) => {
+      const sb = screenBounds(b);
+      let lo = -1;
+      for (let i = 0; i < staticSorted.length; i++) {
+        const a = staticSorted[i], sa = staticSB[i];
+        if (sa.u1 <= sb.u0 + E2 || sb.u1 <= sa.u0 + E2 || sa.v1 <= sb.v0 + E2 || sb.v1 <= sa.v0 + E2) continue;
+        const aBehind = (a.x1 <= b.x0 + E2) || (a.y1 <= b.y0 + E2) || (a.z1 <= b.z0 + E2);
+        const bBehind = (b.x1 <= a.x0 + E2) || (b.y1 <= a.y0 + E2) || (b.z1 <= a.z0 + E2);
+        let aFirst;
+        if (aBehind && !bBehind) aFirst = true;
+        else if (bBehind && !aBehind) aFirst = false;
+        else aFirst = (a.x0 + a.x1 + a.y0 + a.y1 + a.z0 * 0.01) < (b.x0 + b.x1 + b.y0 + b.y1 + b.z0 * 0.01);
+        if (aFirst && i > lo) lo = i;
+      }
+      return { b, sb, idx: lo + 1, d: b.x0 + b.x1 + b.y0 + b.y1 };
+    }).sort((p, q) => p.d - q.d);
+    // karakter yang saling menimpa di layar harus tetap urut kedalaman
+    for (let i = 0; i < acts.length; i++) for (let j = 0; j < i; j++) {
+      const p = acts[j].sb, q = acts[i].sb;
+      if (p.u1 <= q.u0 || q.u1 <= p.u0 || p.v1 <= q.v0 || q.v1 <= p.v0) continue;
+      if (acts[j].idx > acts[i].idx) acts[i].idx = acts[j].idx;
+    }
+    acts.sort((p, q) => (p.idx - q.idx) || (p.d - q.d));
+    const out = [], sbs = [];
+    let ai = 0;
+    for (let i = 0; i <= staticSorted.length; i++) {
+      while (ai < acts.length && acts[ai].idx === i) { out.push(acts[ai].b); sbs.push(acts[ai].sb); ai++; }
+      if (i < staticSorted.length) { out.push(staticSorted[i]); sbs.push(staticSB[i]); }
+    }
+    return { list: out, sbs };
+  }
+
   // ---- depth sort akurat berbasis irisan proyeksi layar 2D (nol tembus / nol siklus) ----
   const E = 0.001;
   // Rentang proyeksi 2D (koordinat dunia terproyeksi sebelum dikali cam.S) untuk sebuah AABB
@@ -1671,44 +1745,87 @@ export function createOffice(canvas) {
 
   const camC = { x: W / 2, y: D / 2, z: (WALL_H - 0.4) / 2 };
 
-  // Kanvas kecil tempat adegan digambar, lalu diperbesar tanpa blur (efek pixel-art)
-  const off = typeof document !== 'undefined' ? document.createElement('canvas') : null;
-  const offCtx = off ? off.getContext('2d') : null;
 
   // Cahaya hangat lembut per ruangan
-  function lightPool(x, y, rad, rgb, a) {
+  const lightSprites = new Map();
+  function lightPool(x, y, rad, rgb, al) {
     const [sx, sy] = P(x, y, 0.02);
     const R = rad * cam.S;
+    const Rq = Math.max(16, Math.round(R / 16) * 16);
+    const key = rgb + '|' + al + '|' + Rq;
+    let sp = lightSprites.get(key);
+    if (!sp) {
+      sp = document.createElement('canvas'); sp.width = sp.height = Rq * 2;
+      const c = sp.getContext('2d');
+      const g = c.createRadialGradient(Rq, Rq, 0, Rq, Rq, Rq);
+      g.addColorStop(0, `rgba(${rgb},${al})`); g.addColorStop(0.55, `rgba(${rgb},${al * 0.45})`); g.addColorStop(1, `rgba(${rgb},0)`);
+      c.fillStyle = g; c.fillRect(0, 0, Rq * 2, Rq * 2);
+      if (lightSprites.size > 60) lightSprites.clear();
+      lightSprites.set(key, sp);
+    }
     G.save();
     G.globalCompositeOperation = 'lighter';
+    G.globalAlpha = 0.3 + 0.7 * sky.night;   // lampu redup saat siang
     G.translate(sx, sy); G.scale(1, 0.56);
-    const g = G.createRadialGradient(0, 0, 0, 0, 0, R);
-    g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(0.55, `rgba(${rgb},${a * 0.45})`); g.addColorStop(1, `rgba(${rgb},0)`);
-    G.fillStyle = g; G.beginPath(); G.arc(0, 0, R, 0, 7); G.fill();
+    G.drawImage(sp, -R, -R, R * 2, R * 2);
     G.restore();
   }
 
+  // ---- langit mengikuti jam asli perangkat (malam / subuh / siang / senja) ----
+  const SKY = [ // [jam, warna tengah, warna tepi]
+    [0, '#16224a', '#090d1f'], [5, '#16224a', '#090d1f'], [6.5, '#ffb37a', '#4a5a8c'],
+    [8, '#bfe3ff', '#6fa8e0'], [16, '#bfe3ff', '#6fa8e0'], [17.5, '#ff9a62', '#5a4a88'],
+    [19, '#16224a', '#090d1f'], [24, '#16224a', '#090d1f'],
+  ];
+  const hx = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const mixHex = (c1, c2, f) => { const p = hx(c1), q = hx(c2); return `rgb(${p.map((v, i) => Math.round(v + (q[i] - v) * f)).join(',')})`; };
+  function skyNow() {
+    const d = new Date(), h = d.getHours() + d.getMinutes() / 60;
+    let i = 0; while (i < SKY.length - 2 && h >= SKY[i + 1][0]) i++;
+    const A = SKY[i], B = SKY[i + 1], f = (h - A[0]) / (B[0] - A[0]);
+    const nightAt = (hh) => (hh <= 5 || hh >= 19 ? 1 : hh >= 8 && hh <= 16 ? 0 : hh < 8 ? 1 - (hh - 5) / 3 : (hh - 16) / 3);
+    return { h, c0: mixHex(A[1], B[1], f), c1: mixHex(A[2], B[2], f), night: nightAt(h) };
+  }
+  let sky = skyNow(), skyAt = 0;
+  let bgCache = null;
   function drawNightBg() {
-    const g = G.createRadialGradient(state.w / 2, state.h * 0.5, 0, state.w / 2, state.h * 0.5, Math.max(state.w, state.h) * 0.75);
-    g.addColorStop(0, '#16224a'); g.addColorStop(1, '#090d1f');
-    G.fillStyle = g; G.fillRect(0, 0, state.w, state.h);
-    for (let i = 0; i < 70; i++) {
+    if (state.t - skyAt > 20 || skyAt > state.t) { sky = skyNow(); skyAt = state.t; }
+    const key = state.w + 'x' + state.h + 'x' + state.dpr + sky.c0 + sky.c1;
+    if (!bgCache || bgCache.key !== key) {
+      const cv = document.createElement('canvas'); cv.width = Math.round(state.w * state.dpr); cv.height = Math.round(state.h * state.dpr);
+      const c = cv.getContext('2d'); c.scale(state.dpr, state.dpr);
+      const g = c.createRadialGradient(state.w / 2, state.h * 0.5, 0, state.w / 2, state.h * 0.5, Math.max(state.w, state.h) * 0.75);
+      g.addColorStop(0, sky.c0); g.addColorStop(1, sky.c1);
+      c.fillStyle = g; c.fillRect(0, 0, state.w, state.h);
+      bgCache = { key, cv };
+    }
+    G.drawImage(bgCache.cv, 0, 0, state.w, state.h);
+    // bintang hanya saat malam
+    if (sky.night > 0.02) for (let i = 0; i < 70; i++) {
       const sx = hsh(i, 1.7) * state.w, sy = hsh(i, 9.1) * state.h;
       const tw = 0.25 + 0.35 * Math.abs(Math.sin(state.t * 0.8 + i));
-      G.fillStyle = `rgba(190,205,255,${tw * (0.4 + hsh(i, 4.4) * 0.6)})`;
+      G.fillStyle = `rgba(190,205,255,${tw * (0.4 + hsh(i, 4.4) * 0.6) * sky.night})`;
       G.fillRect(sx, sy, cam.px, cam.px);
     }
+    // matahari (06-18) atau bulan (malam) bergerak melintasi langit
+    const day = sky.h >= 6 && sky.h <= 18;
+    const t = day ? (sky.h - 6) / 12 : ((sky.h >= 18 ? sky.h - 18 : sky.h + 6) / 12);
+    const mx = state.w * (0.08 + 0.84 * t), my = state.h * (0.16 - 0.1 * Math.sin(Math.PI * t)) + 8, r = Math.max(10, state.h * 0.035);
+    G.save();
+    G.globalAlpha = 0.28; G.fillStyle = day ? '#fff2b0' : '#dbe6ff'; G.beginPath(); G.arc(mx, my, r * 1.9, 0, 7); G.fill();
+    G.globalAlpha = 0.95; G.fillStyle = day ? '#ffe27a' : '#eef3ff'; G.beginPath(); G.arc(mx, my, r, 0, 7); G.fill();
+    G.restore();
   }
 
+  let floorCache = null;
   function render() {
     const dpr = state.dpr;
-    const U = Math.max(2, Math.round((state.baseS * dpr) / 13));   // 1 pixel-art = U pixel layar
-    const ow = Math.ceil(canvas.width / U), oh = Math.ceil(canvas.height / U);
-    if (off.width !== ow || off.height !== oh) { off.width = ow; off.height = oh; }
-    cam.px = U / dpr;
-    G = offCtx;
-    offCtx.setTransform(dpr / U, 0, 0, dpr / U, 0, 0);
-    offCtx.imageSmoothingEnabled = false;
+    // HD: gambar langsung ke kanvas layar (resolusi penuh, anti-alias halus)
+    cam.px = 1;
+    G = ctx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.clearRect(0, 0, state.w, state.h);
     drawNightBg();
     photoQ.length = 0;
 
@@ -1718,37 +1835,70 @@ export function createOffice(canvas) {
     cam.ox = state.w / 2 - (camC.x - camC.y) * cam.S + state.panX;
     cam.oy = state.h / 2 - ((camC.x + camC.y) * cam.S) / 2 + camC.z * cam.S * ZK + state.panY;
 
-    drawFloorAndWalls();
+    // Lantai + dinding belakang jarang berubah: gambar ke kanvas cadangan; saat kamera bergerak pakai bitmap lama yang diskalakan
+    {
+      const now = performance.now();
+      const dcam = Math.abs(cam.ox - state.pCam.ox) + Math.abs(cam.oy - state.pCam.oy) + Math.abs(cam.S - state.pCam.S) * 40;
+      if (dcam > 0.4) state.camMoveT = now;
+      state.pCam = { ox: cam.ox, oy: cam.oy, S: cam.S };
+      const moving = now - state.camMoveT < 140;
+      const bk = [state.w, state.h, dpr, Math.floor(Date.now() / 60000), Math.round(state.doorOpen * 40)].join('|');
+      const camOk = floorCache && Math.abs(cam.ox - floorCache.ox) < 0.3 && Math.abs(cam.oy - floorCache.oy) < 0.3 && Math.abs(cam.S - floorCache.S) < 0.005;
+      const need = !floorCache || floorCache.bk !== bk || (!camOk && (!moving || now - floorCache.t > 100));
+      if (need) {
+        if (!floorCache) floorCache = { cv: document.createElement('canvas') };
+        const cv = floorCache.cv;
+        if (cv.width !== canvas.width || cv.height !== canvas.height) { cv.width = canvas.width; cv.height = canvas.height; }
+        const cx = cv.getContext('2d');
+        cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, cv.width, cv.height);
+        cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.imageSmoothingEnabled = true;
+        G = cx; drawFloorAndWalls(); G = ctx;
+        Object.assign(floorCache, { bk, ox: cam.ox, oy: cam.oy, S: cam.S, t: now });
+      }
+      const sc = cam.S / floorCache.S;
+      ctx.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * (cam.ox - floorCache.ox * sc), dpr * (cam.oy - floorCache.oy * sc));
+      ctx.drawImage(floorCache.cv, 0, 0, state.w, state.h);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
 
     for (const a of api.actors) {
       if (a.act === 'sleep') continue;
       const [sx, sy] = P(a.x, a.y, 0);
-      offCtx.globalAlpha = 0.28 * a.alpha; offCtx.fillStyle = '#1a0d05';
-      offCtx.beginPath(); offCtx.ellipse(sx, sy, cam.S * 0.42, cam.S * 0.2, 0, 0, 7); offCtx.fill(); offCtx.globalAlpha = 1;
+      ctx.globalAlpha = 0.28 * a.alpha; ctx.fillStyle = '#1a0d05';
+      ctx.beginPath(); ctx.ellipse(sx, sy, cam.S * 0.42, cam.S * 0.2, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     }
 
     const [mx, my] = P(18.1, 9.7, 0.02);
-    offCtx.save();
-    offCtx.font = `900 ${Math.max(8, cam.S * 0.5)}px system-ui, sans-serif`;
-    offCtx.fillStyle = 'rgba(254, 243, 199, 0.92)';
-    offCtx.textAlign = 'center';
-    offCtx.fillText('🕌 MUSHOLA', mx, my);
-    offCtx.restore();
+    ctx.save();
+    ctx.font = `900 ${Math.max(8, cam.S * 0.5)}px system-ui, sans-serif`;
+    ctx.fillStyle = 'rgba(254, 243, 199, 0.92)';
+    ctx.textAlign = 'center';
+    ctx.fillText('🕌 MUSHOLA', mx, my);
+    ctx.restore();
 
-    const list = items.slice();
+    const actorItems = [];
     for (const a of api.actors) {
       if (a.alpha < 0.02) continue;
       const r = 0.28;
-      list.push({
+      actorItems.push({
         x0: a.x - r, x1: a.x + r, y0: a.y - r, y1: a.y + r, z0: a.act === 'sleep' ? 0.52 : a.sitting ? 0.5 : 0, z1: 2.1, actor: a,
         draw: () => {
-          offCtx.globalAlpha = a.alpha;
+          ctx.globalAlpha = a.alpha;
           drawActor(a, state.t);
-          offCtx.globalAlpha = 1;
+          flushPhotos(ctx);   // kepala foto digambar di urutan kedalaman yang sama dengan badan
+          ctx.globalAlpha = 1;
         },
       });
     }
-    for (const it of sortItems(list)) it.draw();
+    const { list: ordered, sbs } = sortWithActors(actorItems);
+    // lewati benda yang jelas di luar layar (sangat membantu saat zoom)
+    const S = cam.S, mg = S * 3, vw = state.w, vh = state.h;
+    for (let i = 0; i < ordered.length; i++) {
+      const b = sbs[i];
+      const l = cam.ox + b.u0 * S, r = cam.ox + b.u1 * S, t = cam.oy + b.v0 * S, bt = cam.oy + b.v1 * S;
+      if (r < -mg || l > vw + mg || bt < -mg || t > vh + mg) continue;
+      ordered[i].draw();
+    }
 
     // pencahayaan hangat
     lightPool(2.8, 4.0, 4.6, '255,205,140', 0.17);
@@ -1761,38 +1911,13 @@ export function createOffice(canvas) {
 
     for (const p of state.parts) {
       const [sx, sy] = P(p.x, p.y, p.z);
-      offCtx.globalAlpha = Math.max(0, 1 - Math.max(0, p.t - p.life) / 0.8);
-      offCtx.fillStyle = p.color; offCtx.fillRect(sx - cam.px, sy - cam.px, cam.px * 2, cam.px * 2);
-      offCtx.globalAlpha = 1;
+      ctx.globalAlpha = Math.max(0, 1 - Math.max(0, p.t - p.life) / 0.8);
+      ctx.fillStyle = p.color; ctx.fillRect(sx - cam.px, sy - cam.px, cam.px * 2, cam.px * 2);
+      ctx.globalAlpha = 1;
     }
 
-    // --- perbesar ke kanvas asli tanpa blur, lalu gambar teks tajam di atasnya ---
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(off, 0, 0, ow * U, oh * U);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     G = ctx;
-
-    for (const q of photoQ) {
-      ctx.save();
-      ctx.globalAlpha = q.alpha;
-      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-      const iw = q.img.naturalWidth, ih = q.img.naturalHeight;
-      if (q.clip) {
-        const { cx, cy, rx, ry } = q.clip;
-        ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, 7); ctx.clip();
-        ctx.drawImage(q.img, q.crop[0] * iw, q.crop[1] * ih, q.crop[2] * iw, q.crop[3] * ih, cx - rx, cy - ry, rx * 2, ry * 2);
-      } else {
-        const w = q.w, h = w * ih / iw;
-        ctx.drawImage(q.img, q.x - w / 2, q.y - h, w, h);
-        if (q.peci) {
-          ctx.fillStyle = '#18181b'; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.moveTo(q.x - w * 0.34, q.y - h * 0.74); ctx.quadraticCurveTo(q.x, q.y - h * 1.2, q.x + w * 0.34, q.y - h * 0.74); ctx.quadraticCurveTo(q.x, q.y - h * 0.7, q.x - w * 0.34, q.y - h * 0.74); ctx.closePath(); ctx.fill(); ctx.stroke();
-        }
-      }
-      ctx.restore();
-    }
     photoQ.length = 0;
 
     const all = api.actors.filter((a) => a.alpha > 0.3);
@@ -1821,7 +1946,13 @@ export function createOffice(canvas) {
     const dt = Math.min(0.05, state.last ? (ts - state.last) / 1000 : 0.016);
     state.last = ts;
     update(dt);
+    const t0 = performance.now();
     render();
+    // Adaptif: kalau perangkat lambat, turunkan resolusi sedikit; kalau lancar, naikkan lagi sampai tajam penuh
+    const ms = performance.now() - t0;
+    if (ms > 24) { state.slow++; state.fast = 0; } else if (ms < 10) { state.fast++; state.slow = 0; } else { state.slow = 0; state.fast = 0; }
+    if (state.slow > 60 && state.q > 0.85) { state.q = Math.max(0.85, state.q - 0.15); state.slow = 0; resize(); }
+    else if (state.fast > 240 && state.q < 1) { state.q = Math.min(1, state.q + 0.15); state.fast = 0; resize(); }
     state.raf = requestAnimationFrame(frame);
   }
   state.raf = requestAnimationFrame(frame);
@@ -1835,14 +1966,50 @@ export function createOffice(canvas) {
     return null;
   }
   const rect = () => canvas.getBoundingClientRect();
-  const down = (e) => { const r = rect(); state.drag = { x: e.clientX, y: e.clientY, px: e.clientX - r.left, py: e.clientY - r.top, moved: false, pan0: [state.panX, state.panY] }; try { canvas.setPointerCapture(e.pointerId); } catch (_) {} };
+  const clampZ = (z) => Math.max(1, Math.min(3, z));
+  const pinchInfo = () => {
+    const p = [...state.pts.values()];
+    return { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1, mx: (p[0].x + p[1].x) / 2, my: (p[0].y + p[1].y) / 2 };
+  };
+  const down = (e) => {
+    const r = rect();
+    state.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    if (state.pts.size >= 2) {   // cubit: dua jari
+      const pi = pinchInfo();
+      state.pinch = { d0: pi.d, z0: state.zoom, mx0: pi.mx, my0: pi.my, pan0: [state.panX, state.panY] };
+      if (state.drag) state.drag.moved = true;
+      return;
+    }
+    state.drag = { x: e.clientX, y: e.clientY, px: e.clientX - r.left, py: e.clientY - r.top, moved: false, pan0: [state.panX, state.panY] };
+  };
   const move = (e) => {
+    if (state.pts.has(e.pointerId)) state.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (state.pinch && state.pts.size >= 2) {
+      const pi = pinchInfo(), pz = state.pinch;
+      const z = clampZ(pz.z0 * pi.d / pz.d0);
+      state.zoom = z;
+      cam.S = state.baseS * z;                       // langsung ikut jari, tanpa jeda
+      if (z <= 1.02) { state.panX = 0; state.panY = 0; }
+      else { state.panX = pz.pan0[0] + (pi.mx - pz.mx0); state.panY = pz.pan0[1] + (pi.my - pz.my0); }
+      if (state.onZoom) state.onZoom(Math.round(z * 100) / 100);
+      return;
+    }
     const d = state.drag; if (!d) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     if (Math.hypot(dx, dy) > 6) d.moved = true;
     if (d.moved && state.zoom > 1.02) { state.panX = d.pan0[0] + dx; state.panY = d.pan0[1] + dy; }
   };
-  const up = () => {
+  const up = (e) => {
+    if (e && e.pointerId !== undefined) state.pts.delete(e.pointerId);
+    if (state.pinch) {
+      if (state.pts.size < 2) state.pinch = null;
+      if (state.pts.size === 1) {   // satu jari tersisa: lanjut geser tanpa lompat, tidak dianggap tap
+        const p = [...state.pts.values()][0], r = rect();
+        state.drag = { x: p.x, y: p.y, px: p.x - r.left, py: p.y - r.top, moved: true, pan0: [state.panX, state.panY] };
+      } else state.drag = null;
+      return;
+    }
     const d = state.drag; state.drag = null;
     if (!d || d.moved) return;
     const a = hit(d.px, d.py);
@@ -1851,7 +2018,7 @@ export function createOffice(canvas) {
   canvas.addEventListener('pointerdown', down);
   canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up);
-  canvas.addEventListener('pointercancel', () => { state.drag = null; });
+  canvas.addEventListener('pointercancel', (e) => { state.pts.delete(e.pointerId); state.drag = null; if (state.pts.size < 2) state.pinch = null; });
 
   api.destroy = () => {
     state.dead = true; cancelAnimationFrame(state.raf);

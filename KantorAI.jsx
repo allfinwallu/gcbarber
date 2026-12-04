@@ -103,6 +103,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
     const dir = createDirector(office, () => dataRef.current, (t) => setFeed((f) => [t, ...f].slice(0, 3)));
     directorRef.current = dir;
     office.onPick((a) => pickRef.current && pickRef.current(a));
+    if (office.onZoom) office.onZoom((z) => setZoom(z));   // cubit/lepas jari ikut memperbarui tombol zoom
     return () => { dir.stop(); office.destroy(); officeRef.current = null; directorRef.current = null; };
   }, []);
 
@@ -232,7 +233,8 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
 
   const cycleZoom = (dir) => {
     const steps = [1, 1.7, 2.5];
-    const i = Math.max(0, Math.min(steps.length - 1, steps.indexOf(zoom) + dir));
+    let cur = 0; steps.forEach((v, n) => { if (Math.abs(v - zoom) < Math.abs(steps[cur] - zoom)) cur = n; });   // langkah terdekat (zoom bisa hasil cubit)
+    const i = Math.max(0, Math.min(steps.length - 1, cur + dir));
     setZoom(steps[i]);
     if (officeRef.current) officeRef.current.setZoom(steps[i]);
   };
