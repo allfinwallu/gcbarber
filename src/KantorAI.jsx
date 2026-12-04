@@ -20,6 +20,18 @@ const AGENTS = [
   { key: 'sari', label: 'Sari', role: 'Layanan', hint: 'Contoh: daftar harga layanan', quick: ['Daftar harga layanan'] },
 ];
 
+const BARBERS = [{ key: 'molan', label: 'Molan' }, { key: 'allfin', label: 'Allfin' }];
+const OFF_LS = 'gc_kantor_off_v1';
+// Status OFF kapster disimpan per hari (otomatis kembali aktif besok).
+const loadOff = (day) => {
+  try {
+    const v = JSON.parse(localStorage.getItem(OFF_LS) || 'null');
+    if (v && v.d === day && Array.isArray(v.keys)) return v.keys.filter((k) => k === 'molan' || k === 'allfin');
+  } catch (_) { /* abaikan */ }
+  return [];
+};
+const saveOff = (day, keys) => { try { localStorage.setItem(OFF_LS, JSON.stringify({ d: day, keys })); } catch (_) { /* abaikan */ } };
+
 const newToken = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 't' + Date.now() + Math.random().toString(36).slice(2, 10);
 const fnUrl = () => {
@@ -81,6 +93,16 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
   const stats = todayStats(transactions, expenses, todayStr);
   const savTotal = (savings || []).reduce((acc, x) => acc + (Number(x.amount) || 0), 0);
   const savPct = Math.min(100, (savTotal / 10000000) * 100);
+  const [offKeys, setOffKeys] = useState(() => loadOff(todayStr));
+  const offInit = useRef(offKeys);
+  const toggleOff = (key) => {
+    const mine = (me || '').toLowerCase() === key;
+    if (!(isOwner || mine)) { showToast('Hanya Owner atau kapster yang bersangkutan yang bisa mengatur Off.'); return; }
+    const next = offKeys.includes(key) ? offKeys.filter((k) => k !== key) : [...offKeys, key];
+    setOffKeys(next);
+    saveOff(todayStr, next);
+    if (directorRef.current) directorRef.current.setBarberOff(key, next.includes(key));
+  };
   const [schedMode, setSchedMode] = useState('auto');
   const [schedLabel, setSchedLabel] = useState(() => getScheduleStatus('auto').label);
   useEffect(() => {
@@ -102,7 +124,9 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
     officeRef.current = office;
     const dir = createDirector(office, () => dataRef.current, (t) => setFeed((f) => [t, ...f].slice(0, 3)));
     directorRef.current = dir;
+    offInit.current.forEach((k) => dir.setBarberOff(k, true));   // kapster yang sudah di-OFF hari ini langsung tidur
     office.onPick((a) => pickRef.current && pickRef.current(a));
+    if (office.onZoom) office.onZoom((z) => setZoom(z));   // cubit/lepas jari ikut memperbarui tombol zoom
     return () => { dir.stop(); office.destroy(); officeRef.current = null; directorRef.current = null; };
   }, []);
 
@@ -232,7 +256,8 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
 
   const cycleZoom = (dir) => {
     const steps = [1, 1.7, 2.5];
-    const i = Math.max(0, Math.min(steps.length - 1, steps.indexOf(zoom) + dir));
+    let cur = 0; steps.forEach((v, n) => { if (Math.abs(v - zoom) < Math.abs(steps[cur] - zoom)) cur = n; });   // langkah terdekat (zoom bisa hasil cubit)
+    const i = Math.max(0, Math.min(steps.length - 1, cur + dir));
     setZoom(steps[i]);
     if (officeRef.current) officeRef.current.setZoom(steps[i]);
   };
@@ -257,7 +282,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
       </div>
 
       <div className="relative flex-1 min-h-[200px]" style={{ background: 'radial-gradient(ellipse at 50% 35%, #1b2234 0%, #0b0d12 75%)' }}>
-        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" aria-label="Kantor 3D GC Barber" />
+        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" style={{ touchAction: 'none' }} aria-label="Kantor 3D GC Barber" />
         <div className="absolute left-2 top-2 right-2 flex flex-wrap gap-1.5 text-[10px] font-bold pointer-events-none">
           <span className="px-2 py-1 rounded-lg bg-black/70 text-emerald-300 border border-emerald-500/30">Masuk {rp(stats.income)}</span>
           <span className="px-2 py-1 rounded-lg bg-black/70 text-rose-300 border border-rose-500/30">Keluar {rp(stats.expense)}</span>
@@ -275,6 +300,25 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
         {toast && (
           <div className="absolute left-1/2 -translate-x-1/2 top-10 max-w-[90%] px-3 py-2 rounded-xl bg-neutral-900 border border-amber-500/40 text-[11px] text-amber-300 text-center">{toast}</div>
         )}
+      </div>
+
+      <div className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-[#0f1117] border-t border-[#262626] overflow-x-auto">
+        <span className="shrink-0 text-[10px] font-bold text-neutral-400 mr-1">Kapster:</span>
+        {BARBERS.map((b) => {
+          const off = offKeys.includes(b.key);
+          const can = isOwner || (me || '').toLowerCase() === b.key;
+          return (
+            <button
+              key={b.key}
+              onClick={() => toggleOff(b.key)}
+              aria-pressed={off}
+              aria-label={`${b.label} ${off ? 'Off, ketuk untuk masuk' : 'Aktif, ketuk untuk Off'}`}
+              className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${off ? 'bg-indigo-500 text-white border-indigo-300' : 'bg-black text-emerald-300 border-emerald-700'} ${can ? '' : 'opacity-50'}`}
+            >
+              {off ? `😴 ${b.label} OFF` : `✂️ ${b.label} Aktif`}
+            </button>
+          );
+        })}
       </div>
 
       <div className="shrink-0 flex items-center gap-1 px-3 py-1.5 bg-[#0f1117] border-t border-[#262626] overflow-x-auto">

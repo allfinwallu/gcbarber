@@ -650,7 +650,7 @@ function drawActor(a, t) {
 export function createOffice(canvas) {
   const ctx = canvas.getContext('2d');
   const state = {
-    w: 300, h: 300, dpr: 1, baseS: 14, zoom: 1, panX: 0, panY: 0,
+    w: 300, h: 300, dpr: 1, q: 1, pCam: { ox: 0, oy: 0, S: 0 }, camMoveT: 0, pinch: null, pts: new Map(), onZoom: null, slow: 0, fast: 0, baseS: 14, zoom: 1, panX: 0, panY: 0,
     t: 0, last: 0, raf: 0, dead: false, timers: [], floaters: [], parts: [],
     focus: null, doorOpen: 0, doorUntil: 0,
     board: {
@@ -875,11 +875,12 @@ export function createOffice(canvas) {
   api.setZoom = (z) => { state.zoom = z; state.panX = 0; state.panY = 0; };
   api.zoom = () => state.zoom;
   api.onPick = (fn) => { state.onPick = fn; };
+  api.onZoom = (fn) => { state.onZoom = fn; };
   api.dust = (x, y, z, color) => { state.parts.push({ x, y, z, vz: 0, vx: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.5) * 0.5, color, t: 0, life: 1.1 }); };
 
   function resize() {
     const r = canvas.getBoundingClientRect();
-    state.dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    state.dpr = Math.min(2, window.devicePixelRatio || 1) * (state.q || 1);   // q turun otomatis hanya jika perangkat lambat
     state.w = Math.max(80, r.width); state.h = Math.max(80, r.height);
     canvas.width = Math.round(state.w * state.dpr); canvas.height = Math.round(state.h * state.dpr);
     const sw = (state.w - 10) / (W + D);
@@ -1337,6 +1338,47 @@ export function createOffice(canvas) {
     return 'Rp' + n.toLocaleString('id-ID');
   };
 
+  // Urutan gambar furnitur statis dihitung SEKALI; tiap frame hanya menyisipkan karakter (jauh lebih ringan dari sort ulang semua benda)
+  let staticSorted = null, staticSB = null, staticN = -1;
+  function sortWithActors(actorItems) {
+    if (!staticSorted || staticN !== items.length) {
+      staticSorted = sortItems(items.slice());
+      staticSB = staticSorted.map(screenBounds);
+      staticN = items.length;
+    }
+    const E2 = 0.001;
+    const acts = actorItems.map((b) => {
+      const sb = screenBounds(b);
+      let lo = -1;
+      for (let i = 0; i < staticSorted.length; i++) {
+        const a = staticSorted[i], sa = staticSB[i];
+        if (sa.u1 <= sb.u0 + E2 || sb.u1 <= sa.u0 + E2 || sa.v1 <= sb.v0 + E2 || sb.v1 <= sa.v0 + E2) continue;
+        const aBehind = (a.x1 <= b.x0 + E2) || (a.y1 <= b.y0 + E2) || (a.z1 <= b.z0 + E2);
+        const bBehind = (b.x1 <= a.x0 + E2) || (b.y1 <= a.y0 + E2) || (b.z1 <= a.z0 + E2);
+        let aFirst;
+        if (aBehind && !bBehind) aFirst = true;
+        else if (bBehind && !aBehind) aFirst = false;
+        else aFirst = (a.x0 + a.x1 + a.y0 + a.y1 + a.z0 * 0.01) < (b.x0 + b.x1 + b.y0 + b.y1 + b.z0 * 0.01);
+        if (aFirst && i > lo) lo = i;
+      }
+      return { b, sb, idx: lo + 1, d: b.x0 + b.x1 + b.y0 + b.y1 };
+    }).sort((p, q) => p.d - q.d);
+    // karakter yang saling menimpa di layar harus tetap urut kedalaman
+    for (let i = 0; i < acts.length; i++) for (let j = 0; j < i; j++) {
+      const p = acts[j].sb, q = acts[i].sb;
+      if (p.u1 <= q.u0 || q.u1 <= p.u0 || p.v1 <= q.v0 || q.v1 <= p.v0) continue;
+      if (acts[j].idx > acts[i].idx) acts[i].idx = acts[j].idx;
+    }
+    acts.sort((p, q) => (p.idx - q.idx) || (p.d - q.d));
+    const out = [], sbs = [];
+    let ai = 0;
+    for (let i = 0; i <= staticSorted.length; i++) {
+      while (ai < acts.length && acts[ai].idx === i) { out.push(acts[ai].b); sbs.push(acts[ai].sb); ai++; }
+      if (i < staticSorted.length) { out.push(staticSorted[i]); sbs.push(staticSB[i]); }
+    }
+    return { list: out, sbs };
+  }
+
   // ---- depth sort akurat berbasis irisan proyeksi layar 2D (nol tembus / nol siklus) ----
   const E = 0.001;
   // Rentang proyeksi 2D (koordinat dunia terproyeksi sebelum dikali cam.S) untuk sebuah AABB
@@ -1775,6 +1817,7 @@ export function createOffice(canvas) {
     G.restore();
   }
 
+  let floorCache = null;
   function render() {
     const dpr = state.dpr;
     // HD: gambar langsung ke kanvas layar (resolusi penuh, anti-alias halus)
@@ -1792,7 +1835,31 @@ export function createOffice(canvas) {
     cam.ox = state.w / 2 - (camC.x - camC.y) * cam.S + state.panX;
     cam.oy = state.h / 2 - ((camC.x + camC.y) * cam.S) / 2 + camC.z * cam.S * ZK + state.panY;
 
-    drawFloorAndWalls();
+    // Lantai + dinding belakang jarang berubah: gambar ke kanvas cadangan; saat kamera bergerak pakai bitmap lama yang diskalakan
+    {
+      const now = performance.now();
+      const dcam = Math.abs(cam.ox - state.pCam.ox) + Math.abs(cam.oy - state.pCam.oy) + Math.abs(cam.S - state.pCam.S) * 40;
+      if (dcam > 0.4) state.camMoveT = now;
+      state.pCam = { ox: cam.ox, oy: cam.oy, S: cam.S };
+      const moving = now - state.camMoveT < 140;
+      const bk = [state.w, state.h, dpr, Math.floor(Date.now() / 60000), Math.round(state.doorOpen * 40)].join('|');
+      const camOk = floorCache && Math.abs(cam.ox - floorCache.ox) < 0.3 && Math.abs(cam.oy - floorCache.oy) < 0.3 && Math.abs(cam.S - floorCache.S) < 0.005;
+      const need = !floorCache || floorCache.bk !== bk || (!camOk && (!moving || now - floorCache.t > 100));
+      if (need) {
+        if (!floorCache) floorCache = { cv: document.createElement('canvas') };
+        const cv = floorCache.cv;
+        if (cv.width !== canvas.width || cv.height !== canvas.height) { cv.width = canvas.width; cv.height = canvas.height; }
+        const cx = cv.getContext('2d');
+        cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, cv.width, cv.height);
+        cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.imageSmoothingEnabled = true;
+        G = cx; drawFloorAndWalls(); G = ctx;
+        Object.assign(floorCache, { bk, ox: cam.ox, oy: cam.oy, S: cam.S, t: now });
+      }
+      const sc = cam.S / floorCache.S;
+      ctx.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * (cam.ox - floorCache.ox * sc), dpr * (cam.oy - floorCache.oy * sc));
+      ctx.drawImage(floorCache.cv, 0, 0, state.w, state.h);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
 
     for (const a of api.actors) {
       if (a.act === 'sleep') continue;
@@ -1809,11 +1876,11 @@ export function createOffice(canvas) {
     ctx.fillText('🕌 MUSHOLA', mx, my);
     ctx.restore();
 
-    const list = items.slice();
+    const actorItems = [];
     for (const a of api.actors) {
       if (a.alpha < 0.02) continue;
       const r = 0.28;
-      list.push({
+      actorItems.push({
         x0: a.x - r, x1: a.x + r, y0: a.y - r, y1: a.y + r, z0: a.act === 'sleep' ? 0.52 : a.sitting ? 0.5 : 0, z1: 2.1, actor: a,
         draw: () => {
           ctx.globalAlpha = a.alpha;
@@ -1823,7 +1890,15 @@ export function createOffice(canvas) {
         },
       });
     }
-    for (const it of sortItems(list)) it.draw();
+    const { list: ordered, sbs } = sortWithActors(actorItems);
+    // lewati benda yang jelas di luar layar (sangat membantu saat zoom)
+    const S = cam.S, mg = S * 3, vw = state.w, vh = state.h;
+    for (let i = 0; i < ordered.length; i++) {
+      const b = sbs[i];
+      const l = cam.ox + b.u0 * S, r = cam.ox + b.u1 * S, t = cam.oy + b.v0 * S, bt = cam.oy + b.v1 * S;
+      if (r < -mg || l > vw + mg || bt < -mg || t > vh + mg) continue;
+      ordered[i].draw();
+    }
 
     // pencahayaan hangat
     lightPool(2.8, 4.0, 4.6, '255,205,140', 0.17);
@@ -1871,7 +1946,13 @@ export function createOffice(canvas) {
     const dt = Math.min(0.05, state.last ? (ts - state.last) / 1000 : 0.016);
     state.last = ts;
     update(dt);
+    const t0 = performance.now();
     render();
+    // Adaptif: kalau perangkat lambat, turunkan resolusi sedikit; kalau lancar, naikkan lagi sampai tajam penuh
+    const ms = performance.now() - t0;
+    if (ms > 24) { state.slow++; state.fast = 0; } else if (ms < 10) { state.fast++; state.slow = 0; } else { state.slow = 0; state.fast = 0; }
+    if (state.slow > 60 && state.q > 0.85) { state.q = Math.max(0.85, state.q - 0.15); state.slow = 0; resize(); }
+    else if (state.fast > 240 && state.q < 1) { state.q = Math.min(1, state.q + 0.15); state.fast = 0; resize(); }
     state.raf = requestAnimationFrame(frame);
   }
   state.raf = requestAnimationFrame(frame);
@@ -1885,23 +1966,110 @@ export function createOffice(canvas) {
     return null;
   }
   const rect = () => canvas.getBoundingClientRect();
-  const down = (e) => { const r = rect(); state.drag = { x: e.clientX, y: e.clientY, px: e.clientX - r.left, py: e.clientY - r.top, moved: false, pan0: [state.panX, state.panY] }; try { canvas.setPointerCapture(e.pointerId); } catch (_) {} };
+  const clampZ = (z) => Math.max(1, Math.min(3, z));
+  // Batas geser: semakin besar zoom, semakin jauh boleh digeser; kantor tidak bisa "hilang" dari layar.
+  const clampPan = () => {
+    const z = state.zoom;
+    if (z <= 1.02) { state.panX = 0; state.panY = 0; return; }
+    const mx = state.w * (z - 1) * 0.5 + state.w * 0.1, my = state.h * (z - 1) * 0.5 + state.h * 0.1;
+    state.panX = Math.max(-mx, Math.min(mx, state.panX));
+    state.panY = Math.max(-my, Math.min(my, state.panY));
+  };
+  // Kabari React (tombol zoom) paling banyak sekali per frame, bukan di setiap gerakan jari.
+  let zoomNotifyRaf = 0;
+  const notifyZoom = () => {
+    if (!state.onZoom || zoomNotifyRaf) return;
+    zoomNotifyRaf = requestAnimationFrame(() => { zoomNotifyRaf = 0; if (state.onZoom && !state.dead) state.onZoom(Math.round(state.zoom * 100) / 100); });
+  };
+  // Titik tengah dua jari, relatif terhadap kanvas
+  const pinchInfo = () => {
+    const p = [...state.pts.values()].slice(0, 2), r = rect();
+    return { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1, mx: (p[0].x + p[1].x) / 2 - r.left, my: (p[0].y + p[1].y) / 2 - r.top };
+  };
+  // Zoom ke satu titik layar (mx,my): titik di bawah jari/kursor tetap di tempatnya.
+  const zoomAt = (z1, mx, my, z0, pan0, m0) => {
+    const k = z1 / z0, cx = state.w / 2, cy = state.h / 2;
+    state.zoom = z1;
+    cam.S = state.baseS * z1;
+    state.panX = mx - cx - k * (m0.x - cx - pan0[0]);
+    state.panY = my - cy - k * (m0.y - cy - pan0[1]);
+    clampPan();
+    notifyZoom();
+  };
+  const resetPointers = () => { state.pts.clear(); state.pinch = null; state.drag = null; };
+  const down = (e) => {
+    const r = rect();
+    if (e.pointerType === 'mouse') { state.pts.clear(); state.pinch = null; }   // mouse tidak pernah dua titik
+    else if (state.pts.size >= 2 && !state.pts.has(e.pointerId)) return;          // jari ketiga diabaikan
+    state.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    if (state.pts.size >= 2) {   // cubit: dua jari
+      const pi = pinchInfo();
+      state.pinch = { d0: pi.d, z0: state.zoom, m0: { x: pi.mx, y: pi.my }, pan0: [state.panX, state.panY] };
+      if (state.drag) state.drag.moved = true;
+      return;
+    }
+    state.drag = { x: e.clientX, y: e.clientY, px: e.clientX - r.left, py: e.clientY - r.top, moved: false, pan0: [state.panX, state.panY] };
+  };
   const move = (e) => {
+    if (state.pts.has(e.pointerId)) state.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (state.pinch && state.pts.size >= 2) {
+      const pi = pinchInfo(), pz = state.pinch;
+      zoomAt(clampZ(pz.z0 * pi.d / pz.d0), pi.mx, pi.my, pz.z0, pz.pan0, pz.m0);
+      return;
+    }
     const d = state.drag; if (!d) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     if (Math.hypot(dx, dy) > 6) d.moved = true;
-    if (d.moved && state.zoom > 1.02) { state.panX = d.pan0[0] + dx; state.panY = d.pan0[1] + dy; }
+    if (d.moved && state.zoom > 1.02) { state.panX = d.pan0[0] + dx; state.panY = d.pan0[1] + dy; clampPan(); }
   };
-  const up = () => {
+  const up = (e) => {
+    if (e && e.pointerId !== undefined) state.pts.delete(e.pointerId);
+    if (state.pinch) {
+      if (state.pts.size < 2) state.pinch = null;
+      if (state.pts.size === 1) {   // satu jari tersisa: lanjut geser tanpa lompat, tidak dianggap tap
+        const p = [...state.pts.values()][0], r = rect();
+        state.drag = { x: p.x, y: p.y, px: p.x - r.left, py: p.y - r.top, moved: true, pan0: [state.panX, state.panY] };
+      } else state.drag = null;
+      return;
+    }
     const d = state.drag; state.drag = null;
     if (!d || d.moved) return;
     const a = hit(d.px, d.py);
     if (a && state.onPick) state.onPick(a);
   };
+  const cancel = (e) => {
+    if (e && e.pointerId !== undefined && !state.pts.has(e.pointerId)) return;   // jari yang sudah lepas normal: abaikan
+    if (e && e.pointerId !== undefined) state.pts.delete(e.pointerId);
+    state.drag = null;
+    if (state.pts.size < 2) state.pinch = null;
+  };
+  // Pengaman: bila jari terakhir sudah lepas tapi pointerup tidak sampai (mis. jari keluar layar / gestur sistem),
+  // sisa "jari hantu" dibersihkan supaya sentuhan berikutnya tidak salah dianggap cubit.
+  const touchEnd = (e) => { if (!e.touches || e.touches.length === 0) resetPointers(); };
+  const blur = () => resetPointers();
+  // Roda mouse / trackpad (Ctrl+geser) untuk zoom di komputer
+  const wheel = (e) => {
+    e.preventDefault();
+    const r = rect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const z0 = state.zoom, z1 = clampZ(z0 * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
+    if (z1 === z0) return;
+    zoomAt(z1, mx, my, z0, [state.panX, state.panY], { x: mx, y: my });
+  };
+  // Safari iOS: cegah zoom halaman saat mencubit di atas kanvas
+  const noGesture = (e) => e.preventDefault();
+  canvas.style.touchAction = 'none';
   canvas.addEventListener('pointerdown', down);
   canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up);
-  canvas.addEventListener('pointercancel', () => { state.drag = null; });
+  canvas.addEventListener('pointercancel', cancel);
+  canvas.addEventListener('lostpointercapture', cancel);
+  canvas.addEventListener('touchend', touchEnd);
+  canvas.addEventListener('touchcancel', touchEnd);
+  canvas.addEventListener('wheel', wheel, { passive: false });
+  canvas.addEventListener('gesturestart', noGesture);
+  canvas.addEventListener('gesturechange', noGesture);
+  window.addEventListener('blur', blur);
 
   api.destroy = () => {
     state.dead = true; cancelAnimationFrame(state.raf);
@@ -1909,6 +2077,15 @@ export function createOffice(canvas) {
     canvas.removeEventListener('pointerdown', down);
     canvas.removeEventListener('pointermove', move);
     canvas.removeEventListener('pointerup', up);
+    canvas.removeEventListener('pointercancel', cancel);
+    canvas.removeEventListener('lostpointercapture', cancel);
+    canvas.removeEventListener('touchend', touchEnd);
+    canvas.removeEventListener('touchcancel', touchEnd);
+    canvas.removeEventListener('wheel', wheel);
+    canvas.removeEventListener('gesturestart', noGesture);
+    canvas.removeEventListener('gesturechange', noGesture);
+    window.removeEventListener('blur', blur);
+    if (zoomNotifyRaf) cancelAnimationFrame(zoomNotifyRaf);
   };
   return api;
 }
