@@ -188,7 +188,7 @@ export default function App() {
   const savingsAll = [...pendingRows('savings', savingsSrv), ...savingsSrv];
   const savings = savingsAll.filter(s => Number(s.amount) > 0);
   // Kantor AI 3D: mengamati input baru (transaksi/pengeluaran) untuk dianimasikan. Hanya membaca data.
-  const { events: officeEvents, consume: consumeOfficeEvents } = useOfficeEvents(transactions, expenses);
+  const { events: officeEvents, consume: consumeOfficeEvents } = useOfficeEvents(transactions, expenses, savingsAll);
   const [deletedLog, setDeletedLog] = useState([]); // log transaksi yang dihapus (tabel deleted_transactions)
 
   // Pengaman klik ganda: selama satu simpanan masih dikirim, tekanan berikutnya diabaikan
@@ -242,6 +242,7 @@ export default function App() {
 
   // Excel filter state
   const [exportRange, setExportRange] = useState('harian');
+  const [backingUp, setBackingUp] = useState(false);
   // ---- Pengingat cadangan data (hanya untuk owner, disimpan di HP ini) ----
   // "Cadangan" = unduh Excel dengan periode "Semua". Pengingat muncul kalau sudah 7 hari atau lebih belum dicadangkan.
   const BACKUP_KEY = 'gc_last_backup', SNOOZE_KEY = 'gc_backup_snooze';
@@ -1037,6 +1038,90 @@ export default function App() {
 
   const fmtCounts = (obj, plus) => Object.entries(obj).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([n, q]) => `${plus ? '+ ' : ''}${n} ${q}x`).join(', ');
 
+  // ---- CADANGAN LENGKAP ----
+  // Membaca LANGSUNG dari server, 1000 baris per halaman (batas bawaan Supabase), tidak bergantung pada data yang sedang tampil di layar.
+  // Semua tabel disimpan mentah (nama kolom sama dengan di database) sehingga bisa dipulihkan lewat Import CSV di Supabase.
+  // Tanda "sudah dicadangkan" hanya dipasang bila SEMUA tabel terunduh dan jumlah barisnya cocok dengan hitungan server.
+  const exportFullBackup = async () => {
+    if (backingUp) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { alert('Sedang offline. Cadangan lengkap butuh internet.'); return; }
+    setBackingUp(true);
+    const PAGE = 1000;
+    const TABLES = [
+      { table: 'transactions', order: ['id', 'created_at'] },
+      { table: 'expenses', order: ['id', 'created_at'] },
+      { table: 'savings', order: ['id', 'created_at'] },
+      { table: 'services', order: ['id', 'created_at'] },
+      { table: 'employees', order: ['id', 'name'] },
+      { table: 'deleted_transactions', order: ['id', 'created_at'] },
+      { table: 'qris_masuk', order: ['id', 'created_at'] },
+      { table: 'settings', order: ['key'], skipKey: 'bg_image' }, // gambar latar (besar) tidak ikut
+    ];
+    const fetchAll = async ({ table, order, skipKey }) => {
+      let lastErr = null;
+      for (const col of order) {
+        let rows = [], failed = false;
+        for (let from = 0; ; from += PAGE) {
+          let q = supabase.from(table).select('*');
+          if (skipKey) q = q.neq('key', skipKey);
+          const { data, error } = await q.order(col, { ascending: true }).range(from, from + PAGE - 1);
+          if (error) { lastErr = error; failed = true; break; }
+          rows = rows.concat(data || []);
+          if (!data || data.length < PAGE) break;
+        }
+        if (!failed) {
+          let cq = supabase.from(table).select('*', { count: 'exact', head: true });
+          if (skipKey) cq = cq.neq('key', skipKey);
+          const { count } = await cq;
+          return { rows, count: typeof count === 'number' ? count : null };
+        }
+      }
+      throw new Error((lastErr && lastErr.message) || 'gagal membaca');
+    };
+    const flat = (rows) => rows.map((r) => {
+      const o = {};
+      Object.keys(r).forEach((k) => {
+        let v = r[k];
+        if (v !== null && typeof v === 'object') v = JSON.stringify(v);
+        if (typeof v === 'string' && v.length > 32000) v = v.slice(0, 32000);
+        o[k] = v;
+      });
+      return o;
+    });
+    try {
+      const wb = XLSX.utils.book_new();
+      const info = [{ Tabel: 'WAKTU CADANGAN (WIB)', Baris: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }), Status: '' }];
+      const problems = [];
+      for (const t of TABLES) {
+        try {
+          const { rows, count } = await fetchAll(t);
+          const match = count === null || count === rows.length;
+          if (!match) problems.push(`${t.table}: terunduh ${rows.length} dari ${count} baris`);
+          XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? flat(rows) : [{ info: '(tabel kosong)' }]), t.table);
+          info.push({ Tabel: t.table, Baris: rows.length, Status: match ? 'OK' : `TIDAK LENGKAP (server: ${count})` });
+        } catch (e) {
+          problems.push(`${t.table}: ${e.message}`);
+          info.push({ Tabel: t.table, Baris: 0, Status: 'GAGAL: ' + e.message });
+        }
+      }
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(info), 'INFO');
+      wb.SheetNames = ['INFO', ...wb.SheetNames.filter((n) => n !== 'INFO')];
+      const d = wibDate();
+      XLSX.writeFile(wb, `Cadangan_Lengkap_GCBangAll_${d}.xlsx`);
+      if (problems.length === 0) {
+        try { localStorage.setItem(BACKUP_KEY, d); localStorage.removeItem(SNOOZE_KEY); } catch (e) {}
+        setLastBackup(d); setBackupSnooze('');
+        alert('Cadangan LENGKAP berhasil diunduh (semua tabel, semua baris). Simpan file Excel-nya di tempat aman (Google Drive / kirim ke email sendiri).');
+      } else {
+        alert('Cadangan BELUM lengkap, jadi belum ditandai selesai:\n• ' + problems.join('\n• ') + '\n\nCoba lagi saat sinyal bagus. Sheet INFO di file menjelaskan detailnya.');
+      }
+    } catch (e) {
+      alert('Gagal membuat cadangan: ' + (e && e.message ? e.message : e));
+    } finally {
+      setBackingUp(false);
+    }
+  };
+
   const exportToExcel = (rangeArg) => {
     const range = typeof rangeArg === 'string' ? rangeArg : exportRange;
     const r = buildReport(range);
@@ -1178,10 +1263,8 @@ export default function App() {
     const rg = range === 'semua' ? { start: 'semua', end: selectedDate } : periodRange(range, selectedDate);
     XLSX.writeFile(wb, `Laporan_RekapGCBangAll_${range}_${rg.start === rg.end ? rg.start : rg.start + '_sd_' + rg.end}.xlsx`);
     if (range === 'semua') {
-      const d = wibDate();
-      try { localStorage.setItem(BACKUP_KEY, d); localStorage.removeItem(SNOOZE_KEY); } catch (e) {}
-      setLastBackup(d); setBackupSnooze('');
-      alert('Cadangan data lengkap berhasil diunduh. Simpan file Excel-nya di tempat aman (Google Drive / WhatsApp ke diri sendiri).');
+      // Ini LAPORAN (ringkasan dari data yang sedang tampil), bukan cadangan lengkap: tidak menandai "sudah dicadangkan".
+      alert('Laporan semua data diunduh. Untuk CADANGAN lengkap (termasuk layanan, kapster, log hapus), pakai tombol "Cadangkan SEMUA Data".');
     }
   };
 
@@ -1915,8 +1998,8 @@ export default function App() {
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => exportToExcel('semua')} className="py-2.5 bg-amber-500 text-black font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5">
-                <Download size={15} /> Cadangkan sekarang
+              <button onClick={exportFullBackup} disabled={backingUp} className="py-2.5 bg-amber-500 text-black font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 disabled:opacity-60">
+                <Download size={15} /> {backingUp ? 'Mengunduh…' : 'Cadangkan sekarang'}
               </button>
               <button onClick={tundaBackup} className="py-2.5 bg-black border border-neutral-700 text-neutral-300 font-bold rounded-xl text-xs">
                 Ingatkan besok
@@ -3012,7 +3095,7 @@ export default function App() {
                   <h3 className="text-sm font-bold text-neutral-300 flex items-center gap-2">
                     <FileSpreadsheet size={16} className="text-emerald-400" /> Export Laporan Excel & WhatsApp
                   </h3>
-                  <p className="text-[11px] text-neutral-500">Cadangan data lengkap terakhir: <b className={daysSinceBackup >= 7 ? 'text-amber-400' : 'text-neutral-300'}>{lastBackup}</b> ({daysSinceBackup === 0 ? 'hari ini' : daysSinceBackup + ' hari lalu'}). Pilih periode <b className="text-neutral-300">Semua</b> lalu unduh Excel untuk mencadangkan.</p>
+                  <p className="text-[11px] text-neutral-500">Cadangan data lengkap terakhir: <b className={daysSinceBackup >= 7 ? 'text-amber-400' : 'text-neutral-300'}>{lastBackup}</b> ({daysSinceBackup === 0 ? 'hari ini' : daysSinceBackup + ' hari lalu'}). Tekan <b className="text-neutral-300">Cadangkan SEMUA Data</b> di bawah untuk mencadangkan (tombol Excel periode di bawahnya hanya laporan).</p>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {['harian', 'mingguan', 'bulanan', 'semua'].map(range => (
                       <button
@@ -3026,6 +3109,9 @@ export default function App() {
                     ))}
                   </div>
                   <p className="text-[11px] text-neutral-400">Periode laporan: <b className="text-amber-400">{periodLabel(exportRange, selectedDate)}</b>{exportRange === 'mingguan' ? ' (7 hari terakhir)' : ''}</p>
+                  <button onClick={exportFullBackup} disabled={backingUp} className="w-full flex items-center justify-center gap-2 p-3.5 bg-amber-500 text-black border border-amber-400 rounded-xl font-extrabold text-xs disabled:opacity-60">
+                    <Download size={18} /> {backingUp ? 'Mengunduh semua data…' : 'Cadangkan SEMUA Data (lengkap)'}
+                  </button>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                     <button onClick={() => exportToExcel()} className="flex items-center justify-center gap-2 p-3.5 bg-emerald-600/15 text-emerald-400 border border-emerald-500/30 rounded-xl font-bold text-xs">
                       <Download size={18} /> Download Excel ({exportRange})

@@ -10,6 +10,9 @@ const MONTHS = {
 };
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const pad = (n) => String(n).padStart(2, '0');
+// Nama kapster berasal dari database: karakter khusus regex (mis. "a(b") tidak boleh membuat pencarian error.
+const escapeRe = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const hasWord = (low, n) => !!n && new RegExp(`(^|[^a-z0-9])${escapeRe(n)}($|[^a-z0-9])`).test(low);
 const iso = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
 const dayShift = (s, n) => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
 const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -23,7 +26,8 @@ function dateSpecs(s) {
   let m;
   while ((m = re.exec(s))) {
     const after = s.slice(re.lastIndex).trim().split(/\s+/)[0] || '';
-    if (/^(ribu|rb|k|jt|juta|kepala|x|hari|minggu|bulan)$/.test(after)) continue;
+    const UNIT = /^(ribu|rb|k|jt|juta|kepala|x|hari|minggu|bulan|orang|org|kali|potong|tahun)$/;
+    if (UNIT.test(after) || (m[4] && !MONTHS[m[4]] && UNIT.test(m[4]))) continue;
     let day = parseInt(m[1], 10), month = null, year = null;
     if (m[2]) { month = parseInt(m[2], 10); day = parseInt(m[1], 10); if (m[3]) { year = parseInt(m[3], 10); if (year < 100) year += 2000; } }
     else if (m[4] && MONTHS[m[4]]) { month = MONTHS[m[4]]; if (m[5]) year = parseInt(m[5], 10); }
@@ -39,6 +43,12 @@ export function parsePeriod(text, today) {
   const [ty, tm] = today.split('-').map(Number);
   const mk = (start, end) => ({ start, end, label: labelRange({ start, end }) });
   if (/\bsemua (data|waktu|periode)\b|keseluruhan|seluruh data/.test(s)) return { start: '0000-01-01', end: '9999-12-31', label: 'Semua data' };
+  let rel;
+  if ((rel = /(\d{1,3})\s*hari\s*(?:terakhir|belakangan|ke belakang)/.exec(s))) { const n = Math.min(366, Math.max(1, +rel[1])); return mk(dayShift(today, -(n - 1)), today); }
+  if ((rel = /(\d{1,2})\s*minggu\s*(?:terakhir|belakangan|ke belakang)/.exec(s))) { const n = Math.min(52, Math.max(1, +rel[1])); return mk(dayShift(today, -(7 * n - 1)), today); }
+  if ((rel = /(\d{1,3})\s*hari\s*(?:yang\s+)?lalu/.exec(s))) { const d = dayShift(today, -Math.min(366, +rel[1])); return mk(d, d); }
+  if (/tahun lalu|tahun kemarin/.test(s)) return mk(iso(ty - 1, 1, 1), iso(ty - 1, 12, 31));
+  if (/tahun ini/.test(s)) return mk(iso(ty, 1, 1), iso(ty, 12, 31));
   if (/bulan lalu|bulan kemarin/.test(s)) { const y = tm === 1 ? ty - 1 : ty, m = tm === 1 ? 12 : tm - 1; return mk(iso(y, m, 1), iso(y, m, lastDay(y, m))); }
   if (/bulan ini/.test(s)) return mk(iso(ty, tm, 1), iso(ty, tm, lastDay(ty, tm)));
   if (/minggu lalu|pekan lalu/.test(s)) return mk(dayShift(today, -13), dayShift(today, -7));
@@ -85,7 +95,7 @@ export function todayStats(transactions, expenses, today) {
   return { income: sum(tx), expense: sum(ex), heads: tx.length };
 }
 
-const QUERY = /(penghasilan|pendapatan|omset|omzet|bagi hasil|komisi|gaji|hasil|rekap|laporan|berapa|total|cek|kepala|setoran|income|detail|rincian)/;
+const QUERY = /(penghasilan|pendapatan|omset|omzet|bagi hasil|komisi|gaji|rekap|laporan|kepala|setoran|income)/;
 const RECORDLIKE = /\b\d[\d.,]*\s*(ribu|rb|k|jt|juta)\b/;
 
 // ===== RINA =====
@@ -96,14 +106,17 @@ export function rinaAnswer(text, ctx) {
   if (/pengeluaran|biaya|belanja|beli /.test(low) && !/penghasilan|pendapatan|omset|bagi hasil/.test(low)) return null;
   const per = parsePeriod(low, ctx.today);
   const range = per || { start: ctx.today, end: ctx.today, label: fmtTgl(ctx.today) };
-  const emps = ctx.employees.filter((e) => e.active !== false);
+  const allEmps = ctx.employees || [];
+  const emps = allEmps.filter((e) => e.active !== false);
   const names = emps.map((e) => e.name.toLowerCase());
-  const asked = names.filter((n) => new RegExp(`\\b${n}\\b`).test(low));
+  // Nama yang bisa ditanyakan: semua kapster terdaftar (termasuk nonaktif) + nama yang pernah muncul di transaksi.
+  const known = [...new Set([...allEmps.map((e) => e.name.toLowerCase()), ...ctx.transactions.map((t) => (t.employee || '').toLowerCase()).filter(Boolean)])];
+  const asked = known.filter((n) => hasWord(low, n));
   const isOwner = ctx.role === 'owner';
   const mine = (ctx.me || '').toLowerCase();
   let targets = asked;
   if (!isOwner) {
-    if (/\bsaya\b|\bku\b|punya(ku| saya)|aku/.test(low) || asked.length === 0) targets = mine ? [mine] : [];
+    if (/\b(saya|ku|aku)\b|punya(ku| saya)/.test(low) || asked.length === 0) targets = mine ? [mine] : [];
     else if (!ctx.canView && asked.some((n) => n !== mine)) {
       return { ok: false, text: `Maaf, data penghasilan kapster lain hanya bisa dilihat Owner. Saya bisa cek punya ${mine ? mine.toUpperCase() : 'Anda'} saja ya.` };
     }
@@ -112,19 +125,24 @@ export function rinaAnswer(text, ctx) {
 
   const lines = [];
   lines.push(`Laporan penghasilan • ${range.label}`);
+  if (!isOwner && asked.length === 0 && /semua|seluruh|kapster/.test(low)) lines.push('(Menampilkan penghasilan Anda saja.)');
   let totShare = 0, totOmzet = 0, totHeads = 0;
   for (const n of targets) {
-    const emp = emps.find((e) => e.name.toLowerCase() === n) || { name: n, ratio: '60/40' };
+    const emp = allEmps.find((e) => e.name.toLowerCase() === n) || null; // null = belum terdaftar
     const tx = ctx.transactions.filter((t) => (t.employee || '').toLowerCase() === n && inRange(t.date, range));
     const tunai = sum(tx.filter((t) => t.payment_method !== 'QRIS')), qris = sum(tx.filter((t) => t.payment_method === 'QRIS'));
-    const omzet = tunai + qris, pct = pctOf(emp), share = (omzet * pct) / 100;
+    // Kapster belum terdaftar: bagi hasil tidak dihitung (sama seperti di aplikasi), bukan ditebak 60/40.
+    const omzet = tunai + qris, pct = emp ? pctOf(emp) : 0, share = (omzet * pct) / 100;
     totShare += share; totOmzet += omzet; totHeads += tx.length;
     lines.push('');
-    lines.push(`✂️ ${n.toUpperCase()} (skema ${emp.ratio})`);
+    lines.push(`✂️ ${n.toUpperCase()} ${emp ? `(skema ${emp.ratio}${emp.active === false ? ', nonaktif' : ''})` : '(belum terdaftar di daftar kapster)'}`);
     lines.push(`• Kepala: ${tx.length}`);
     lines.push(`• Omset: ${rp(omzet)} (Tunai ${rp(tunai)}, QRIS ${rp(qris)})`);
-    lines.push(`• Bagi hasil kapster ${pct}%: ${rp(share)}`);
-    lines.push(`• Bagian toko: ${rp(omzet - share)}`);
+    if (emp) {
+      lines.push(`• Bagi hasil kapster ${pct}%: ${rp(share)}`);
+      lines.push(`• Bagian toko: ${rp(omzet - share)}`);
+    } else lines.push('• Bagi hasil tidak dihitung — daftarkan dulu kapsternya di Pengaturan.');
+    lines.push('  (Bagi hasil kotor: belum dikurangi kasbon, voucher, atau ditambah uang makan.)');
     if (range.start !== range.end && targets.length === 1) {
       const byDay = {};
       tx.forEach((t) => { const d = String(t.date).slice(0, 10); (byDay[d] = byDay[d] || []).push(t); });
@@ -133,7 +151,7 @@ export function rinaAnswer(text, ctx) {
         lines.push('Per tanggal:');
         days.slice(0, 31).forEach((d) => {
           const o = sum(byDay[d]);
-          lines.push(`  ${fmtTgl(d, false)}: ${byDay[d].length} kepala • ${rp(o)} → bagi hasil ${rp((o * pct) / 100)}`);
+          lines.push(`  ${fmtTgl(d, false)}: ${byDay[d].length} kepala • ${rp(o)}${emp ? ` → bagi hasil ${rp((o * pct) / 100)}` : ''}`);
         });
       }
     }
@@ -150,9 +168,11 @@ export function rinaAnswer(text, ctx) {
 // ===== PAK BUDI =====
 // ctx: { transactions, expenses, employees, today }
 export function budiAnswer(text, ctx) {
+  // Lapis pengaman kedua: pembukuan hanya untuk Owner, walau UI sudah membatasinya.
+  if (ctx.role !== 'owner') return { ok: false, text: 'Maaf, data pembukuan dan pengeluaran khusus Owner.' };
   const low = String(text || '').toLowerCase();
   if (RECORDLIKE.test(low) || /\b(catat|tambah|input|simpan)\b/.test(low)) return null;
-  const wantsExp = /pengeluaran|biaya|keluar|belanja|alasan|voucher|detail|rincian|rekap|laporan|kas/.test(low);
+  const wantsExp = /\b(pengeluaran|biaya|keluar|belanja|alasan|voucher|detail|rincian|rekap|laporan|kas)\b/.test(low);
   if (!wantsExp) return null;
   const per = parsePeriod(low, ctx.today);
   const range = per || { start: ctx.today, end: ctx.today, label: fmtTgl(ctx.today) };
@@ -171,7 +191,7 @@ export function budiAnswer(text, ctx) {
     lines.push('', 'Per kelompok:');
     Object.entries(groups).forEach(([g, l]) => lines.push(`• ${g}: ${rp(sum(l))} (${l.length}x)`));
     const who = {};
-    ex.forEach((e) => { const n = expSpender(e); who[n] = (who[n] || 0) + e.amount; });
+    ex.forEach((e) => { const n = expSpender(e); who[n] = (who[n] || 0) + (Number(e.amount) || 0); });
     if (Object.keys(who).length > 1) lines.push('Per orang: ' + Object.entries(who).sort((a, b) => b[1] - a[1]).map(([n, v]) => `${n} ${rp(v)}`).join(', '));
     lines.push('', 'Rincian lengkap (tanggal • jam • oleh • alasan • jumlah):');
     const MAX = 40;
@@ -186,7 +206,11 @@ export function budiAnswer(text, ctx) {
 }
 
 export function localAnswer(agent, text, ctx) {
-  if (agent === 'rina') return rinaAnswer(text, ctx);
-  if (agent === 'budi') return budiAnswer(text, ctx);
+  try {
+    if (agent === 'rina') return rinaAnswer(text, ctx);
+    if (agent === 'budi') return budiAnswer(text, ctx);
+  } catch (e) {
+    return { ok: false, text: 'Maaf, saya gagal membaca datanya. Coba kalimat lain, misalnya "penghasilan hari ini".' };
+  }
   return null;
 }

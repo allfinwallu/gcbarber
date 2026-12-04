@@ -81,8 +81,20 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
   const stats = todayStats(transactions, expenses, todayStr);
   const savTotal = (savings || []).reduce((acc, x) => acc + (Number(x.amount) || 0), 0);
   const savPct = Math.min(100, (savTotal / 10000000) * 100);
-  const [schedLabel, setSchedLabel] = useState(() => getScheduleStatus().label);
-  useEffect(() => { const id = setInterval(() => setSchedLabel(getScheduleStatus().label), 30000); return () => clearInterval(id); }, []);
+  const [schedMode, setSchedMode] = useState('auto');
+  const [schedLabel, setSchedLabel] = useState(() => getScheduleStatus('auto').label);
+  useEffect(() => {
+    setSchedLabel(getScheduleStatus(schedMode).label);
+    const id = setInterval(() => setSchedLabel(getScheduleStatus(schedMode).label), 20000);
+    return () => clearInterval(id);
+  }, [schedMode]);
+  const changeSchedMode = (mode) => {
+    setSchedMode(mode);
+    if (directorRef.current) {
+      const st = directorRef.current.setScheduleMode(mode);
+      setSchedLabel(st.label);
+    }
+  };
 
   // ---- bangun kantor 3D sekali ----
   useEffect(() => {
@@ -97,8 +109,10 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
   // ---- kejadian nyata dari input aplikasi ----
   useEffect(() => {
     if (!events.length || !directorRef.current) return;
-    const batch = events.slice(-4);
-    if (consume) consume(events.map((e) => e.key));
+    // Semua kejadian diproses (antrean & batas paralel diatur di sutradara), bukan hanya 4 terakhir,
+    // supaya tidak ada input yang dikonsumsi tetapi tidak pernah dianimasikan.
+    const batch = events.slice();
+    if (consume) consume(batch.map((e) => e.key));
     batch.forEach((ev) => directorRef.current.handleEvent(ev));
   }, [events]); // eslint-disable-line
 
@@ -146,8 +160,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
     if (!ag) return;
     if (!(isOwner || key === 'rina')) { showToast(`${ag.label} khusus Owner. Masuk sebagai Owner untuk membuka.`); return; }
     setAgent(key);
-    const actor = officeRef.current && officeRef.current.A[key];
-    if (actor) actor.say(`Halo! Ada yang bisa dibantu?`, 1.8);
+    if (directorRef.current) directorRef.current.summonToDesk(key);
   };
   pickRef.current = pick;
 
@@ -160,7 +173,12 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
     setPend(ag, null);
     setLoadingKey(ag);
     const dir = directorRef.current;
-    let checkedRes; const checked = new Promise((r) => { checkedRes = r; });
+    let checkedRes;
+    // Jawaban tidak boleh menunggu animasi lebih dari 12 detik (mis. Rina sedang sibuk atau adegan macet).
+    const checked = Promise.race([
+      new Promise((r) => { checkedRes = r; }),
+      new Promise((r) => setTimeout(r, 12000)),
+    ]);
     if (dir) dir.ask(ag, () => checkedRes()); else checkedRes();
     try {
       const d = dataRef.current;
@@ -257,6 +275,26 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
         {toast && (
           <div className="absolute left-1/2 -translate-x-1/2 top-10 max-w-[90%] px-3 py-2 rounded-xl bg-neutral-900 border border-amber-500/40 text-[11px] text-amber-300 text-center">{toast}</div>
         )}
+      </div>
+
+      <div className="shrink-0 flex items-center gap-1 px-3 py-1.5 bg-[#0f1117] border-t border-[#262626] overflow-x-auto">
+        <span className="shrink-0 text-[10px] font-bold text-neutral-400 mr-1">Jadwal 3D:</span>
+        {[
+          ['auto', '🕒 Auto WIB'],
+          ['work', '✂️ Kerja'],
+          ['pray', '🕌 Sholat'],
+          ['jumatan', '🕌 Jumatan'],
+          ['game', '🎮 Main Game'],
+          ['sleep', '🌙 Tidur'],
+        ].map(([k, lbl]) => (
+          <button
+            key={k}
+            onClick={() => changeSchedMode(k)}
+            className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${schedMode === k ? 'bg-amber-500 text-black border-amber-400' : 'bg-black text-neutral-300 border-neutral-800 hover:border-neutral-600'}`}
+          >
+            {lbl}
+          </button>
+        ))}
       </div>
 
       <div className="shrink-0 flex gap-1.5 px-3 py-2 bg-[#141414] border-t border-[#262626] overflow-x-auto">
