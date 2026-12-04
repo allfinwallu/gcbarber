@@ -1,6 +1,7 @@
 // Mesin 3D isometrik "Kantor GC Barber" v8 — murni canvas 2D, tanpa library tambahan.
-// v8: GAYA PIXEL-ART HANGAT (terinspirasi kantor game isometrik):
-// - Seluruh adegan digambar di kanvas kecil lalu diperbesar tanpa blur (pixel tajam), latar malam biru tua.
+// v9: GRAFIK HD HALUS (bukan pixel lagi): adegan digambar langsung di resolusi penuh layar (anti-alias), latar malam biru tua.
+// v9: Kepala karikatur (foto wajah) kini digambar BERSAMA badan pada urutan kedalaman yang sama, jadi tertutup tembok/furnitur di depannya.
+// v8 (gaya hangat dipertahankan):
 // - Lantai bertekstur (papan kayu, karpet, keramik catur), dinding krem + lis kayu, sekat kayu hangat.
 // - Lampu hangat per ruangan (cahaya lembut), label nama dengan titik status, balon bicara putih rapi.
 // Mesin lama v4 — murni canvas 2D, tanpa library tambahan.
@@ -299,6 +300,26 @@ class Actor {
       }
     }
   }
+}
+
+// Gambar antrean foto wajah SEKARANG (dipanggil tepat setelah badan aktor, sebelum item berikutnya di depth-sort)
+function flushPhotos(g) {
+  for (const q of photoQ) {
+    g.save();
+    g.globalAlpha = q.alpha;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    const iw = q.img.naturalWidth, ih = q.img.naturalHeight;
+    if (q.clip) {
+      const { cx, cy, rx, ry } = q.clip;
+      g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.clip();
+      g.drawImage(q.img, q.crop[0] * iw, q.crop[1] * ih, q.crop[2] * iw, q.crop[3] * ih, cx - rx, cy - ry, rx * 2, ry * 2);
+    } else {
+      const w = q.w, h = w * ih / iw;
+      g.drawImage(q.img, q.x - w / 2, q.y - h, w, h);
+    }
+    g.restore();
+  }
+  photoQ.length = 0;
 }
 
 // ---------- karakter halus (digambar dengan kurva & garis tepi pixel, bukan kotak) ----------
@@ -1671,9 +1692,6 @@ export function createOffice(canvas) {
 
   const camC = { x: W / 2, y: D / 2, z: (WALL_H - 0.4) / 2 };
 
-  // Kanvas kecil tempat adegan digambar, lalu diperbesar tanpa blur (efek pixel-art)
-  const off = typeof document !== 'undefined' ? document.createElement('canvas') : null;
-  const offCtx = off ? off.getContext('2d') : null;
 
   // Cahaya hangat lembut per ruangan
   function lightPool(x, y, rad, rgb, a) {
@@ -1702,13 +1720,12 @@ export function createOffice(canvas) {
 
   function render() {
     const dpr = state.dpr;
-    const U = Math.max(2, Math.round((state.baseS * dpr) / 13));   // 1 pixel-art = U pixel layar
-    const ow = Math.ceil(canvas.width / U), oh = Math.ceil(canvas.height / U);
-    if (off.width !== ow || off.height !== oh) { off.width = ow; off.height = oh; }
-    cam.px = U / dpr;
-    G = offCtx;
-    offCtx.setTransform(dpr / U, 0, 0, dpr / U, 0, 0);
-    offCtx.imageSmoothingEnabled = false;
+    // HD: gambar langsung ke kanvas layar (resolusi penuh, anti-alias halus)
+    cam.px = 1;
+    G = ctx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.clearRect(0, 0, state.w, state.h);
     drawNightBg();
     photoQ.length = 0;
 
@@ -1723,17 +1740,17 @@ export function createOffice(canvas) {
     for (const a of api.actors) {
       if (a.act === 'sleep') continue;
       const [sx, sy] = P(a.x, a.y, 0);
-      offCtx.globalAlpha = 0.28 * a.alpha; offCtx.fillStyle = '#1a0d05';
-      offCtx.beginPath(); offCtx.ellipse(sx, sy, cam.S * 0.42, cam.S * 0.2, 0, 0, 7); offCtx.fill(); offCtx.globalAlpha = 1;
+      ctx.globalAlpha = 0.28 * a.alpha; ctx.fillStyle = '#1a0d05';
+      ctx.beginPath(); ctx.ellipse(sx, sy, cam.S * 0.42, cam.S * 0.2, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     }
 
     const [mx, my] = P(18.1, 9.7, 0.02);
-    offCtx.save();
-    offCtx.font = `900 ${Math.max(8, cam.S * 0.5)}px system-ui, sans-serif`;
-    offCtx.fillStyle = 'rgba(254, 243, 199, 0.92)';
-    offCtx.textAlign = 'center';
-    offCtx.fillText('🕌 MUSHOLA', mx, my);
-    offCtx.restore();
+    ctx.save();
+    ctx.font = `900 ${Math.max(8, cam.S * 0.5)}px system-ui, sans-serif`;
+    ctx.fillStyle = 'rgba(254, 243, 199, 0.92)';
+    ctx.textAlign = 'center';
+    ctx.fillText('🕌 MUSHOLA', mx, my);
+    ctx.restore();
 
     const list = items.slice();
     for (const a of api.actors) {
@@ -1742,9 +1759,10 @@ export function createOffice(canvas) {
       list.push({
         x0: a.x - r, x1: a.x + r, y0: a.y - r, y1: a.y + r, z0: a.act === 'sleep' ? 0.52 : a.sitting ? 0.5 : 0, z1: 2.1, actor: a,
         draw: () => {
-          offCtx.globalAlpha = a.alpha;
+          ctx.globalAlpha = a.alpha;
           drawActor(a, state.t);
-          offCtx.globalAlpha = 1;
+          flushPhotos(ctx);   // kepala foto digambar di urutan kedalaman yang sama dengan badan
+          ctx.globalAlpha = 1;
         },
       });
     }
@@ -1761,38 +1779,13 @@ export function createOffice(canvas) {
 
     for (const p of state.parts) {
       const [sx, sy] = P(p.x, p.y, p.z);
-      offCtx.globalAlpha = Math.max(0, 1 - Math.max(0, p.t - p.life) / 0.8);
-      offCtx.fillStyle = p.color; offCtx.fillRect(sx - cam.px, sy - cam.px, cam.px * 2, cam.px * 2);
-      offCtx.globalAlpha = 1;
+      ctx.globalAlpha = Math.max(0, 1 - Math.max(0, p.t - p.life) / 0.8);
+      ctx.fillStyle = p.color; ctx.fillRect(sx - cam.px, sy - cam.px, cam.px * 2, cam.px * 2);
+      ctx.globalAlpha = 1;
     }
 
-    // --- perbesar ke kanvas asli tanpa blur, lalu gambar teks tajam di atasnya ---
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(off, 0, 0, ow * U, oh * U);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     G = ctx;
-
-    for (const q of photoQ) {
-      ctx.save();
-      ctx.globalAlpha = q.alpha;
-      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-      const iw = q.img.naturalWidth, ih = q.img.naturalHeight;
-      if (q.clip) {
-        const { cx, cy, rx, ry } = q.clip;
-        ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, 7); ctx.clip();
-        ctx.drawImage(q.img, q.crop[0] * iw, q.crop[1] * ih, q.crop[2] * iw, q.crop[3] * ih, cx - rx, cy - ry, rx * 2, ry * 2);
-      } else {
-        const w = q.w, h = w * ih / iw;
-        ctx.drawImage(q.img, q.x - w / 2, q.y - h, w, h);
-        if (q.peci) {
-          ctx.fillStyle = '#18181b'; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.moveTo(q.x - w * 0.34, q.y - h * 0.74); ctx.quadraticCurveTo(q.x, q.y - h * 1.2, q.x + w * 0.34, q.y - h * 0.74); ctx.quadraticCurveTo(q.x, q.y - h * 0.7, q.x - w * 0.34, q.y - h * 0.74); ctx.closePath(); ctx.fill(); ctx.stroke();
-        }
-      }
-      ctx.restore();
-    }
     photoQ.length = 0;
 
     const all = api.actors.filter((a) => a.alpha > 0.3);
