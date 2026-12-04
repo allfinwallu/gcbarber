@@ -1,10 +1,16 @@
-// Mesin 3D isometrik "Kantor GC Barber" — murni canvas 2D, tanpa library tambahan.
-// Bangunan 22x15 petak: Ruang Potong Rambut, Ruang Kantor & Akuntan (tersekat kaca),
-// Kamar Tidur Cewe (Rina & Sari), Kamar Tidur Cowo (Kapster), Area Makan & Ngopi, Area Main Game, dan Mushola.
+// Mesin 3D isometrik "Kantor GC Barber" v2 — murni canvas 2D, tanpa library tambahan.
+// Bangunan 22x15 petak lengkap dengan furnitur padat & pencahayaan 3D halus:
+// - Ruang Barber (2 kursi cukur, cermin LED, konsol, tiang barber, sofa + meja tunggu, rak produk, AC, jam)
+// - Ruang Kantor & Akuntan tersekat kaca (Rina, Sari, Pak Budi, Bima, papan kas + tabel nabung 10jt 28 Feb, arsip, printer)
+// - Kamar Tidur Cewe (Rina & Sari: 2 kasur pink/peach, nakas lampu tidur, lemari baju, meja rias, karpet, AC)
+// - Kamar Tidur Cowo (Kapster & Staf: 4 kasur biru, nakas lampu tidur, 2 lemari loker, rak sepatu, karpet, AC)
+// - Area Makan & Ngopi (Coffee bar espresso beruap, kulkas, dispenser, meja makan 4 kursi, menu kopi)
+// - Area Main Game (TV LED lebar + PS5, speaker tower neon, sofa gaming, meja cemilan, 2 beanbag, rak piala)
+// - Mushola dalam gedung (Karpet zamrud + garis shaf emas + 6 sajadah, pembatas shaf cewe-cowo, mihrab, jadwal sholat, rak mukena/Al-Qur'an)
 
 export const W = 22;          // lebar bangunan (sumbu x)
 export const D = 15;          // panjang bangunan (sumbu y)
-export const WALL_H = 3.9;    // tinggi dinding luar
+export const WALL_H = 3.95;   // tinggi dinding luar
 const ZK = 1.06;              // skala vertikal
 export const DIR = { XP: 0, YP: 1, XN: 2, YN: 3 };
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -18,7 +24,7 @@ function tones(hex) {
   const n = parseInt(hex.slice(1), 16);
   const r = n >> 16, g = (n >> 8) & 255, b = n & 255;
   const f = (k) => `rgb(${clamp8(r * k)},${clamp8(g * k)},${clamp8(b * k)})`;
-  t = { top: f(1.14), left: f(0.89), right: f(0.67), rim: f(1.28) };
+  t = { top: f(1.15), left: f(0.89), right: f(0.67), rim: f(1.30) };
   toneCache.set(hex, t);
   return t;
 }
@@ -36,7 +42,7 @@ function poly(pts, fill, edge = true, edgeAlpha = 0.24) {
   G.fillStyle = fill;
   G.fill();
   if (edge) {
-    G.lineWidth = Math.max(0.55, cam.S * 0.032);
+    G.lineWidth = Math.max(0.55, cam.S * 0.03);
     G.strokeStyle = `rgba(0,0,0,${edgeAlpha})`;
     G.lineJoin = 'round';
     G.stroke();
@@ -53,28 +59,25 @@ function box(x, y, z, dx, dy, dz, color, edge = true) {
     G.beginPath();
     G.moveTo(d[0], d[1]); G.lineTo(c[0], c[1]); G.lineTo(b[0], b[1]);
     G.strokeStyle = t.rim;
-    G.lineWidth = Math.max(0.5, cam.S * 0.024);
+    G.lineWidth = Math.max(0.45, cam.S * 0.022);
     G.stroke();
   }
 }
 
-// Sekat dinding interior rendah dengan list atas (agar ruangan terlihat jelas dalam 3D)
+// Sekat dinding interior rendah dengan list atas
 function partitionWall(x, y, dx, dy, h = 1.5, color = '#475569', cap = '#cbd5e1') {
   box(x, y, 0, dx, dy, h, color, true);
   box(x - 0.02, y - 0.02, h, dx + 0.04, dy + 0.04, 0.09, cap, true);
 }
 
 // Sekat kaca modern (pemisah ruang potong rambut & ruang kantor/akuntan)
-function glassPartition(x, y, dx, dy, h = 2.0) {
-  // bawah solid
+function glassPartition(x, y, dx, dy, h = 2.05) {
   box(x, y, 0, dx, dy, 0.72, '#1e293b', true);
   box(x - 0.02, y - 0.02, 0.72, dx + 0.04, dy + 0.04, 0.06, '#f59e0b', true);
-  // kaca semi-transparan
   G.save();
   G.globalAlpha = 0.34;
   box(x + 0.04, y + 0.04, 0.78, Math.max(0.06, dx - 0.08), Math.max(0.06, dy - 0.08), h - 0.86, '#38bdf8', false);
   G.restore();
-  // bingkai atas & tiang ujung
   box(x, y, h - 0.08, dx, dy, 0.08, '#0f172a', true);
   box(x, y, 0.78, dx, 0.1, h - 0.86, '#0f172a', true);
   box(x, y + dy - 0.1, 0.78, dx, 0.1, h - 0.86, '#0f172a', true);
@@ -247,7 +250,7 @@ function buildParts(a, t) {
     out.push({ x: cx - dx / 2, y: cy - dy / 2, z: a.z + z, dx, dy, dz: h, color, noEdge, k: cx + cy + (z + h) * 0.001 });
   };
 
-  // --- POSE TIDUR (rebahan di atas kasur) ---
+  // --- POSE TIDUR ---
   if (a.act === 'sleep') {
     const zBed = 0.48;
     const breath = Math.sin(t * 2 + a.phase) * 0.015;
@@ -259,7 +262,7 @@ function buildParts(a, t) {
     return out;
   }
 
-  // --- POSE SHOLAT (berdiri sedekap -> rukuk -> sujud) ---
+  // --- POSE SHOLAT ---
   if (a.act === 'pray') {
     const cyc = (t * 0.55 + a.phase) % 3;
     const isFemale = L.gender === 'F';
@@ -439,32 +442,41 @@ export function createOffice(canvas) {
   blockTiles([[21, 8]]);
   // 5. Sekat Mushola di x=14 (pintu terbuka lebar di y=9,10)
   blockRect(14, 11, 14, 14);
+  // Pembatas shaf cowo-cewe di dalam Mushola (x=17, y=11..13; celah jalan di y=9,10 & y=14)
+  blockRect(17, 11, 17, 13);
 
   // Furnitur blokir
   blockTiles([
-    // Barber
+    // Ruang Barber
     [0, 0], [0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6], [1, 2], [1, 5],
-    [2, 0], [3, 0], [4, 0],
-    // Kantor & Akuntan
+    [2, 0], [3, 0], [4, 0], [4, 7],
+    // Ruang Kantor & Akuntan
     [6, 2], [7, 2], // meja Sari
-    [9, 2], [10, 2], [11, 2], [13, 0], // meja Rina & arsip
+    [9, 2], [10, 2], [11, 2], [13, 0], [13, 2], // meja Rina, lemari arsip, printer
     [6, 6], [7, 6], // meja Bima
     [8, 6], [9, 6], // meja Pak Budi
     [11, 4], [12, 4], [13, 4], [11, 5], [12, 5], [13, 5], // Papan Laporan & Tabel Nabung
-    // Kamar Cewe (kasur Rina & Sari, koridor tengah di x=16, y=2..7)
-    [15, 0], [15, 1], [17, 0], [17, 1], [15, 4],
-    // Kamar Cowo (4 kasur di sisi x=19 & x=21, koridor tengah di x=20, y=0..8)
-    [19, 0], [19, 1], [21, 0], [21, 1],
+    [13, 7], // tanaman sudut kantor
+    // Kamar Cewe (kasur Rina & Sari, nakas (16,0), meja rias & lemari baju — koridor x=16, y=1..8 aman)
+    [15, 0], [15, 1], [16, 0], [17, 0], [17, 1],
+    [15, 4], [15, 5], [17, 4], [17, 5], [15, 7],
+    // Kamar Cowo (4 kasur, nakas (20,0), lemari loker & rak sepatu — koridor x=20, y=1..8 aman)
+    [19, 0], [19, 1], [20, 0], [21, 0], [21, 1],
     [19, 4], [19, 5], [21, 4], [21, 5],
-    // Pantry: Coffee Bar & Meja Makan
-    [0, 11], [0, 12], [0, 13], [0, 14],
+    [19, 6], [19, 7], [21, 6], [21, 7],
+    // Pantry: Kulkas, Dispenser, Coffee Bar, Meja Makan, Rak Snack
+    [0, 9], [0, 10], [0, 11], [0, 12], [0, 13], [0, 14],
     [2, 11], [3, 11], [4, 11], [5, 11],
     [2, 12], [3, 12], [4, 12], [5, 12],
-    // Gaming Lounge: Sofa & TV PS5
+    [6, 9],
+    // Gaming Lounge: Sofa, Meja Cemilan, Beanbag, TV PS5, Speaker Tower, Rak Piala
     [8, 11], [9, 11], [10, 11], [11, 11],
-    [8, 14], [9, 14], [10, 14], [11, 14],
-    // Mushola Mihrab
-    [21, 11], [21, 12], [21, 13],
+    [7, 12], [12, 12], [13, 12],
+    [9, 13], [10, 13], [11, 13], [13, 13],
+    [7, 14], [8, 14], [9, 14], [10, 14], [11, 14], [12, 14], [13, 14],
+    // Mushola: Mihrab, Jadwal Sholat, Rak Al-Qur'an & Mukena, Tanaman
+    [21, 9], [21, 10], [21, 11], [21, 12], [21, 13], [21, 14],
+    [15, 14], [16, 14],
   ]);
 
   function findPath(sx, sy, tx, ty) {
@@ -502,7 +514,7 @@ export function createOffice(canvas) {
   // ---- aktor & titik posisi ----
   const A = {};
   const SEATS = {
-    // Ruang Kantor & Akuntan (terpisah dari barber)
+    // Ruang Kantor & Akuntan
     rina:  { x: 10.5, y: 1.5, face: DIR.YP, ax: 9.5, ay: 1.5 },
     sari:  { x: 6.5, y: 1.5, face: DIR.YP, ax: 7.5, ay: 1.5 },
     bima:  { x: 6.8, y: 5.5, face: DIR.YP, ax: 6.5, ay: 4.5 },
@@ -510,13 +522,15 @@ export function createOffice(canvas) {
     // Ruang Barber
     chairA: { x: 1.55, y: 2.5, face: DIR.YP, ax: 2.5, ay: 2.5 },
     chairB: { x: 1.55, y: 5.5, face: DIR.YP, ax: 2.5, ay: 5.5 },
-    sofa0: { x: 3.1, y: 0.66, face: DIR.YP, ax: 3.1, ay: 1.5 },
+    sofa0: { x: 3.0, y: 0.66, face: DIR.YP, ax: 3.0, ay: 1.5 },
     sofa1: { x: 4.2, y: 0.66, face: DIR.YP, ax: 4.2, ay: 1.5 },
-    // Area Makan & Main Game
-    eat0: { x: 3.0, y: 10.65, face: DIR.YP, ax: 3.0, ay: 10.2 },
-    eat1: { x: 4.5, y: 10.65, face: DIR.YP, ax: 4.5, ay: 10.2 },
-    game0: { x: 9.2, y: 11.45, face: DIR.YP, ax: 9.2, ay: 10.4 },
-    game1: { x: 10.9, y: 11.45, face: DIR.YP, ax: 10.9, ay: 10.4 },
+    // Area Makan (4 kursi) & Main Game (2 sofa + 2 beanbag)
+    eat0: { x: 3.0, y: 10.65, face: DIR.YP, ax: 3.0, ay: 10.1 },
+    eat1: { x: 4.6, y: 10.65, face: DIR.YP, ax: 4.6, ay: 10.1 },
+    eat2: { x: 3.0, y: 13.35, face: DIR.YN, ax: 3.0, ay: 13.8 },
+    eat3: { x: 4.6, y: 13.35, face: DIR.YN, ax: 4.6, ay: 13.8 },
+    game0: { x: 9.2, y: 11.45, face: DIR.YP, ax: 9.2, ay: 10.3 },
+    game1: { x: 10.9, y: 11.45, face: DIR.YP, ax: 10.9, ay: 10.3 },
   };
   const SPOTS = {
     postA: { x: 1.55, y: 1.4, face: DIR.YP },
@@ -526,24 +540,24 @@ export function createOffice(canvas) {
     budiFront: { x: 9.2, y: 7.3, face: DIR.YN },
     boardFront: { x: 12.1, y: 6.6, face: DIR.YN },
     coffee: { x: 1.45, y: 12.5, face: DIR.XN },
-    plant: { x: 3.8, y: 7.2, face: DIR.YP },
+    plant: { x: 3.6, y: 7.2, face: DIR.YP },
     archive: { x: 12.4, y: 1.4, face: DIR.XP },
     door: { x: 0.5, y: 7.3, face: DIR.XP },
     inside: { x: 1.8, y: 7.3, face: DIR.XP },
     // Kamar Tidur Terpisah: Cewe (Rina & Sari) vs Cowo (Kapster & Staf)
-    bedRina:   { x: 15.5, y: 1.25, face: DIR.YP },
-    bedSari:   { x: 17.45, y: 1.25, face: DIR.YP },
-    bedMolan:  { x: 19.48, y: 1.25, face: DIR.YP },
-    bedAllfin: { x: 21.42, y: 1.25, face: DIR.YP },
-    bedBudi:   { x: 19.48, y: 4.75, face: DIR.YP },
-    bedBima:   { x: 21.42, y: 4.75, face: DIR.YP },
-    // Mushola (Shaf Cowo di depan, Shaf Cewe di belakang, menghadap kiblat +X)
-    prayM0: { x: 19.6, y: 11.1, face: DIR.XP },
-    prayM1: { x: 19.6, y: 12.2, face: DIR.XP },
-    prayM2: { x: 19.6, y: 13.3, face: DIR.XP },
-    prayM3: { x: 18.2, y: 12.2, face: DIR.XP },
-    prayF0: { x: 16.5, y: 11.4, face: DIR.XP },
-    prayF1: { x: 16.5, y: 12.9, face: DIR.XP },
+    bedRina:   { x: 15.4, y: 1.25, face: DIR.YP },
+    bedSari:   { x: 17.5, y: 1.25, face: DIR.YP },
+    bedMolan:  { x: 19.4, y: 1.25, face: DIR.YP },
+    bedAllfin: { x: 21.45, y: 1.25, face: DIR.YP },
+    bedBudi:   { x: 19.4, y: 4.65, face: DIR.YP },
+    bedBima:   { x: 21.45, y: 4.65, face: DIR.YP },
+    // Mushola (Shaf Cowo di depan x=19.6 & 18.4, Shaf Cewe di belakang pembatas x=16.0)
+    prayM0: { x: 19.7, y: 11.1, face: DIR.XP },
+    prayM1: { x: 19.7, y: 12.2, face: DIR.XP },
+    prayM2: { x: 19.7, y: 13.3, face: DIR.XP },
+    prayM3: { x: 18.4, y: 12.2, face: DIR.XP },
+    prayF0: { x: 16.0, y: 11.4, face: DIR.XP },
+    prayF1: { x: 16.0, y: 12.9, face: DIR.XP },
   };
   const mk = (key, name, role, seat, home) => {
     const L = { ...LOOKS[key] };
@@ -621,14 +635,24 @@ export function createOffice(canvas) {
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
   if (ro) ro.observe(canvas);
 
-  // ---- furnitur & sekat ruangan ----
+  // ---- helper furnitur ----
   const items = [];
   const item = (x0, y0, z0, x1, y1, z1, draw) => items.push({ x0, y0, z0, x1, y1, z1, draw });
   const stripeT = () => (state.t * 0.5) % 0.5;
 
-  // 1. Sekat Dinding Interior (Kaca untuk Kantor vs Barber; Solid warna berbeda untuk Kamar Cewe, Cowo, Mushola)
-  item(5.25, 0.05, 0, 5.55, 2.9, 2.05, () => glassPartition(5.25, 0.05, 0.3, 2.85, 2.0));
-  item(5.25, 5.05, 0, 5.55, 7.95, 2.05, () => glassPartition(5.25, 5.05, 0.3, 2.9, 2.0));
+  const plant = (cx, cy, s = 1, potC = '#92400e') => {
+    item(cx - 0.34, cy - 0.34, 0, cx + 0.34, cy + 0.34, 1.45 * s, () => {
+      box(cx - 0.25, cy - 0.25, 0, 0.5, 0.5, 0.42, potC);
+      const sway = Math.sin(state.t * 1.4 + cx + cy) * 0.025;
+      box(cx - 0.3 + sway, cy - 0.3, 0.42, 0.6, 0.6, 0.38 * s, '#15803d');
+      box(cx - 0.22 - sway, cy - 0.22, 0.8 * s, 0.44, 0.44, 0.36 * s, '#16a34a');
+      box(cx - 0.12 + sway, cy - 0.12, 1.12 * s, 0.24, 0.24, 0.25 * s, '#22c55e');
+    });
+  };
+
+  // 1. Sekat Dinding Interior
+  item(5.25, 0.05, 0, 5.55, 2.9, 2.08, () => glassPartition(5.25, 0.05, 0.3, 2.85, 2.05));
+  item(5.25, 5.05, 0, 5.55, 7.95, 2.08, () => glassPartition(5.25, 5.05, 0.3, 2.9, 2.05));
 
   // Sekat Horizontal Depan <-> Belakang (y=8.2)
   item(0.05, 8.15, 0, 2.9, 8.45, 1.55, () => partitionWall(0.05, 8.15, 2.85, 0.3, 1.45, '#334155'));
@@ -637,12 +661,16 @@ export function createOffice(canvas) {
   item(17.1, 8.15, 0, 19.85, 8.45, 1.55, () => partitionWall(17.1, 8.15, 2.75, 0.3, 1.45, '#334155'));
   item(21.1, 8.15, 0, 21.95, 8.45, 1.55, () => partitionWall(21.1, 8.15, 0.85, 0.3, 1.45, '#334155'));
 
-  // Sekat Kamar Tidur Cewe (x=14.2) & Kamar Tidur Cowo (x=18.2)
+  // Sekat Kamar Tidur Cewe & Cowo
   item(14.2, 0.05, 0, 14.5, 8.15, 1.75, () => partitionWall(14.2, 0.05, 0.3, 8.1, 1.65, '#be185d', '#fbcfe8'));
   item(18.2, 0.05, 0, 18.5, 8.15, 1.75, () => partitionWall(18.2, 0.05, 0.3, 8.1, 1.65, '#1d4ed8', '#bfdbfe'));
 
-  // Sekat Mushola (x=14.2, y=11.0..14.95)
+  // Sekat Mushola & Pembatas Shaf Cewe-Cowo
   item(14.2, 11.0, 0, 14.5, 14.95, 1.75, () => partitionWall(14.2, 11.0, 0.3, 3.95, 1.65, '#047857', '#fde68a'));
+  item(17.32, 11.1, 0, 17.52, 13.75, 0.98, () => {
+    box(17.32, 11.1, 0, 0.2, 2.65, 0.9, '#fef3c7');
+    box(17.30, 11.08, 0.9, 0.24, 2.69, 0.06, '#d97706');
+  });
 
   // 2. Ruang Barber (x=0..5)
   const barberChair = (cx, cy) => {
@@ -651,29 +679,34 @@ export function createOffice(canvas) {
       box(cx - 0.09, cy - 0.09, 0.08, 0.18, 0.18, 0.28, '#cbd5e1');
       box(cx - 0.45, cy - 0.45, 0.36, 0.9, 0.9, 0.14, '#b91c1c');
     });
-    item(cx - 0.45, cy - 0.5, 0.5, cx + 0.45, cy - 0.34, 1.65, () => {
+    item(cx - 0.45, cy - 0.5, 0.5, cx + 0.45, cy - 0.34, 1.68, () => {
       box(cx - 0.45, cy - 0.5, 0.5, 0.9, 0.16, 1.1, '#b91c1c');
       box(cx - 0.25, cy - 0.5, 1.5, 0.5, 0.16, 0.2, '#991b1b');
     });
+    for (const s of [-1, 1]) {
+      const ax = s < 0 ? cx - 0.56 : cx + 0.45;
+      item(ax, cy - 0.28, 0.5, ax + 0.11, cy + 0.28, 0.82, () => box(ax, cy - 0.28, 0.5, 0.11, 0.56, 0.11, '#cbd5e1'));
+    }
     item(cx - 0.3, cy + 0.5, 0, cx + 0.3, cy + 0.8, 0.3, () => box(cx - 0.3, cy + 0.5, 0.1, 0.6, 0.3, 0.1, '#cbd5e1'));
   };
   barberChair(1.55, 2.5);
   barberChair(1.55, 5.5);
 
   const console_ = (y0, y1) => {
-    item(0, y0, 0, 0.62, y1, 0.95, () => {
+    item(0, y0, 0, 0.65, y1, 1.3, () => {
       box(0, y0, 0, 0.62, y1 - y0, 0.9, '#3b2f26');
       box(-0.02, y0 - 0.02, 0.9, 0.66, y1 - y0 + 0.04, 0.07, '#e2e8f0');
-      [[0.2, '#38bdf8'], [0.34, '#f59e0b'], [0.48, '#ef4444']].forEach(([off, c], i) => {
-        box(0.12 + i * 0.14, y0 + off, 0.97, 0.1, 0.1, 0.28, c);
+      [[0.22, '#38bdf8'], [0.46, '#f59e0b'], [0.72, '#ef4444'], [1.05, '#22c55e']].forEach(([off, c], i) => {
+        box(0.14 + (i % 2) * 0.18, y0 + off, 0.97, 0.12, 0.12, 0.26, c);
       });
+      box(0.2, y0 + 1.42, 0.97, 0.24, 0.34, 0.12, '#18181b'); // hairdryer/clipper tray
     });
   };
   console_(1.45, 3.45);
   console_(4.45, 6.45);
 
   // Tiang Barber
-  item(0.05, 6.55, 0, 0.35, 6.85, 1.7, () => {
+  item(0.05, 6.55, 0, 0.35, 6.85, 1.75, () => {
     box(0.05, 6.55, 0, 0.3, 0.3, 0.06, '#27272a');
     const off = stripeT();
     for (let k = -1; k < 6; k++) {
@@ -681,12 +714,18 @@ export function createOffice(canvas) {
       const lo = Math.max(0.06, z0), hi = Math.min(1.6, z0 + 0.25);
       if (hi > lo) box(0.08, 6.58, lo, 0.24, 0.24, hi - lo, k % 2 === 0 ? '#ef4444' : (k % 4 === 1 ? '#f8fafc' : '#3b82f6'), false);
     }
-    box(0.05, 6.55, 1.6, 0.3, 0.3, 0.1, '#27272a');
+    box(0.05, 6.55, 1.6, 0.3, 0.3, 0.12, '#27272a');
   });
 
-  // Sofa Tunggu
-  item(2.5, 0.1, 0, 4.8, 0.98, 0.5, () => box(2.5, 0.1, 0, 2.3, 0.88, 0.5, '#9a3412'));
-  item(2.5, 0.1, 0.5, 4.8, 0.36, 1.2, () => box(2.5, 0.1, 0.5, 2.3, 0.26, 0.7, '#7c2d12'));
+  // Sofa Tunggu + bantal + meja majalah samping
+  item(2.4, 0.1, 0, 4.85, 0.98, 0.5, () => box(2.4, 0.1, 0, 2.45, 0.88, 0.5, '#9a3412'));
+  item(2.4, 0.1, 0.5, 4.85, 0.36, 1.2, () => box(2.4, 0.1, 0.5, 2.45, 0.26, 0.7, '#7c2d12'));
+  item(2.55, 0.38, 0.5, 4.7, 0.92, 0.65, () => {
+    box(2.58, 0.38, 0.5, 1.0, 0.52, 0.13, '#c2410c');
+    box(3.66, 0.38, 0.5, 1.0, 0.52, 0.13, '#c2410c');
+  });
+  plant(0.45, 0.45, 0.95);
+  plant(4.5, 7.5, 1.05);
 
   // 3. Ruang Kantor & Akuntan (x=6..13.8)
   const officeChair = (cx, cy, color) => {
@@ -702,12 +741,12 @@ export function createOffice(canvas) {
   officeChair(6.8, 5.5, '#047857');
   officeChair(9.2, 5.5, '#4338ca');
 
-  const monitor = (x, y, on) => {
-    item(x, y, 1.0, x + 0.7, y + 0.34, 1.65, () => {
-      box(x + 0.25, y + 0.1, 0.9, 0.2, 0.14, 0.14, '#3f3f46');
-      box(x, y, 1.02, 0.7, 0.07, 0.5, '#18181b');
-      const [a, b, c, d] = [P(x, y + 0.07, 1.04), P(x + 0.7, y + 0.07, 1.04), P(x + 0.7, y + 0.07, 1.5), P(x, y + 0.07, 1.5)];
-      poly([a, b, c, d], on ? '#38bdf8' : '#0f2a3a', false);
+  const monitor = (x, y, on, scrC = '#38bdf8') => {
+    item(x, y, 0.92, x + 0.72, y + 0.34, 1.62, () => {
+      box(x + 0.26, y + 0.1, 0.92, 0.2, 0.14, 0.14, '#3f3f46');
+      box(x, y, 1.04, 0.72, 0.07, 0.5, '#18181b');
+      const [a, b, c, d] = [P(x, y + 0.07, 1.06), P(x + 0.72, y + 0.07, 1.06), P(x + 0.72, y + 0.07, 1.52), P(x, y + 0.07, 1.52)];
+      poly([a, b, c, d], on ? scrC : '#0f2a3a', false);
     });
   };
   const desk = (x0, y0, x1, y1, topColor, bodyColor) => {
@@ -716,18 +755,54 @@ export function createOffice(canvas) {
       box(x0, y0, 0.84, x1 - x0, y1 - y0, 0.08, topColor);
     });
   };
-  desk(9.0, 2.05, 11.95, 2.85, '#e5e7eb', '#1e3a5f'); monitor(10.85, 2.1, true); // Rina Kasir
-  desk(6.05, 2.05, 7.95, 2.8, '#f1f5f9', '#7c4a1d'); monitor(6.4, 2.15, true);  // Sari Layanan
-  desk(6.05, 6.05, 7.85, 6.8, '#f1f5f9', '#065f46'); monitor(6.4, 6.12, true);  // Bima Admin
-  desk(8.15, 6.05, 10.1, 6.8, '#f1f5f9', '#312e81'); monitor(8.55, 6.12, true); // Pak Budi Akuntan
 
-  // Lemari Arsip Akuntan
-  item(12.9, 0.1, 0, 13.85, 0.88, 1.75, () => {
-    box(12.9, 0.1, 0, 0.95, 0.78, 1.75, '#64748b');
-    for (let i = 0; i < 3; i++) box(12.98, 0.89, 0.1 + i * 0.54, 0.78, 0.02, 0.44, '#94a3b8', false);
+  // Meja Kasir Rina + Mesin Kasir + QRIS Stand
+  desk(9.0, 2.05, 11.95, 2.85, '#e5e7eb', '#1e3a5f');
+  monitor(10.85, 2.1, true, '#38bdf8');
+  item(9.2, 2.2, 0.92, 9.95, 2.72, 1.32, () => {
+    box(9.2, 2.2, 0.92, 0.72, 0.5, 0.22, '#374151');
+    box(9.3, 2.28, 1.14, 0.52, 0.3, 0.1, '#10b981');
+    box(10.15, 2.28, 0.92, 0.26, 0.16, 0.34, '#f8fafc'); // stand QRIS
   });
 
-  // 4. PAPAN LAPORAN + TABEL HASIL NABUNG RUKO (TARGET 10 JUTA - 28 FEB)
+  // Meja Sari (Layanan) + Buku Catatan
+  desk(6.05, 2.05, 7.95, 2.8, '#f1f5f9', '#7c4a1d');
+  monitor(6.35, 2.15, true, '#fbbf24');
+  item(7.2, 2.2, 0.92, 7.75, 2.65, 1.12, () => {
+    box(7.2, 2.2, 0.92, 0.52, 0.42, 0.06, '#fde68a');
+    box(7.35, 2.3, 0.98, 0.2, 0.2, 0.12, '#22c55e');
+  });
+
+  // Meja Bima (Admin)
+  desk(6.05, 6.05, 7.85, 6.8, '#f1f5f9', '#065f46');
+  monitor(6.35, 6.12, true, '#34d399');
+  item(7.2, 6.2, 0.92, 7.7, 6.62, 1.08, () => box(7.2, 6.2, 0.92, 0.48, 0.4, 0.12, '#6ee7b7'));
+
+  // Meja Pak Budi (Akuntan) + Tumpukan Buku Besar & Lampu Meja
+  desk(8.15, 6.05, 10.15, 6.8, '#f1f5f9', '#312e81');
+  monitor(8.35, 6.12, true, '#818cf8');
+  item(9.2, 6.18, 0.92, 9.95, 6.68, 1.28, () => {
+    box(9.22, 6.22, 0.92, 0.52, 0.4, 0.07, '#f8fafc');
+    box(9.28, 6.28, 0.99, 0.42, 0.3, 0.06, '#e2e8f0');
+    box(9.78, 6.22, 0.92, 0.14, 0.14, 0.28, '#f59e0b'); // lampu meja akuntan
+  });
+
+  // Lemari Arsip + Rak Printer Kantor
+  item(12.9, 0.1, 0, 13.88, 0.88, 1.8, () => {
+    box(12.9, 0.1, 0, 0.98, 0.78, 1.8, '#64748b');
+    for (let i = 0; i < 3; i++) {
+      box(12.98, 0.89, 0.1 + i * 0.56, 0.82, 0.02, 0.46, '#94a3b8', false);
+      box(13.3, 0.91, 0.28 + i * 0.56, 0.18, 0.02, 0.06, '#1e293b', false);
+    }
+  });
+  item(12.95, 2.0, 0, 13.88, 2.85, 1.32, () => {
+    box(12.95, 2.0, 0, 0.92, 0.82, 0.82, '#475569');
+    box(13.08, 2.1, 0.82, 0.68, 0.58, 0.36, '#e2e8f0'); // printer kantor
+    box(13.22, 2.25, 1.18, 0.4, 0.25, 0.08, '#0f172a');
+  });
+  plant(13.5, 7.5, 1.0, '#475569');
+
+  // 4. PAPAN LAPORAN KAS + TABEL NABUNG RUKO (TARGET 10 JUTA - 28 FEB)
   item(10.6, 4.65, 0, 13.85, 4.95, 2.95, () => {
     box(10.75, 4.72, 0, 0.12, 0.12, 1.1, '#475569');
     box(13.6, 4.72, 0, 0.12, 0.12, 1.1, '#475569');
@@ -736,7 +811,6 @@ export function createOffice(canvas) {
       G.fillStyle = '#0f172a'; rrect(0.08, 0.08, 3.09, 1.94, 0.08); G.fill();
       const b = state.board;
 
-      // Header Kas Hari Ini
       wtext('LAPORAN KAS HARI INI', 0.18, 0.29, 0.16, '#fbbf24', 'left', '900');
       wtext('MASUK', 0.18, 0.50, 0.12, '#94a3b8');
       wtext(rpShort(b.income), 1.52, 0.50, 0.14, '#4ade80', 'right', '800');
@@ -747,10 +821,7 @@ export function createOffice(canvas) {
 
       G.fillStyle = '#334155'; G.fillRect(0.16, 0.80, 2.92, 0.025);
 
-      // Tabel Hasil Nabung Target 10 Juta - 28 Februari
       wtext('TABEL NABUNG • TARGET 28 FEB', 0.18, 1.01, 0.15, '#34d399', 'left', '900');
-
-      // Grid Tabel 2x2
       G.strokeStyle = '#334155'; G.lineWidth = 0.025;
       G.strokeRect(0.18, 1.10, 2.88, 0.52);
       G.beginPath(); G.moveTo(0.18, 1.36); G.lineTo(3.06, 1.36); G.stroke();
@@ -758,17 +829,13 @@ export function createOffice(canvas) {
 
       wtext('DAPAT', 0.24, 1.27, 0.11, '#94a3b8');
       wtext(rpShort(b.savTotal), 1.55, 1.28, 0.13, '#4ade80', 'right', '900');
-
       wtext('TARGET', 1.69, 1.27, 0.11, '#94a3b8');
       wtext('Rp10jt', 3.00, 1.28, 0.13, '#fbbf24', 'right', '900');
-
       wtext('KURANG', 0.24, 1.53, 0.11, '#94a3b8');
       wtext(rpShort(b.savRem), 1.55, 1.54, 0.13, '#f87171', 'right', '800');
-
       wtext('CAPAI', 1.69, 1.53, 0.11, '#94a3b8');
       wtext(`${b.savPct.toFixed(1)}%`, 3.00, 1.54, 0.13, '#38bdf8', 'right', '900');
 
-      // Progress Bar
       G.fillStyle = '#1e293b'; rrect(0.18, 1.72, 2.88, 0.18, 0.06); G.fill();
       const fillW = Math.max(0.06, (2.88 * b.savPct) / 100);
       G.fillStyle = '#10b981'; rrect(0.18, 1.72, fillW, 0.18, 0.06); G.fill();
@@ -783,90 +850,172 @@ export function createOffice(canvas) {
 
   // 5. Kamar Tidur Cewe (Rina & Sari: x=14.6..18.1) & Kamar Tidur Cowo (Kapster: x=18.6..21.9)
   const makeBed = (x, y, w, d, blanketColor, frameColor = '#78350f') => {
-    item(x, y, 0, x + w, y + d, 0.68, () => {
+    item(x, y, 0, x + w, y + d, 0.72, () => {
       box(x, y, 0, w, d, 0.34, frameColor);
-      box(x, y, 0.34, w, 0.14, 0.45, frameColor); // headboard
+      box(x, y, 0.34, w, 0.14, 0.45, frameColor);
       box(x + 0.05, y + 0.14, 0.34, w - 0.1, d - 0.18, 0.18, '#f8fafc');
-      box(x + 0.05, y + 0.62, 0.52, w - 0.1, d - 0.68, 0.07, blanketColor);
-      box(x + 0.16, y + 0.18, 0.52, w - 0.32, 0.34, 0.1, '#e2e8f0');
+      box(x + 0.05, y + 0.62, 0.52, w - 0.1, d - 0.68, 0.08, blanketColor);
+      box(x + 0.15, y + 0.18, 0.52, w - 0.3, 0.34, 0.11, '#e2e8f0');
     });
   };
-  // Kamar Cewe (Pink & Peach)
-  makeBed(14.95, 0.25, 1.1, 2.0, '#ec4899', '#831843'); // Kasur Rina
-  makeBed(16.9, 0.25, 1.1, 2.0, '#f472b6', '#831843');  // Kasur Sari
-  // Meja rias kamar cewe
-  item(14.8, 3.9, 0, 15.5, 5.1, 1.35, () => {
-    box(14.8, 3.9, 0, 0.7, 1.2, 0.78, '#fdf2f8');
-    box(14.85, 4.05, 0.78, 0.08, 0.9, 0.55, '#bae6fd');
-  });
+  const nightStand = (x, y, lampC = '#fde047') => {
+    item(x, y, 0, x + 0.56, y + 0.54, 1.05, () => {
+      box(x, y, 0, 0.56, 0.54, 0.58, '#78350f');
+      box(x + 0.22, y + 0.22, 0.58, 0.12, 0.12, 0.18, '#cbd5e1');
+      box(x + 0.14, y + 0.14, 0.76, 0.28, 0.28, 0.26, lampC);
+    });
+  };
 
-  // Kamar Cowo (4 Kasur: Molan, Allfin, Pak Budi, Bima — lorong jalan di x=20)
-  makeBed(18.95, 0.25, 1.05, 2.0, '#2563eb', '#1e293b'); // Molan
+  // Kamar Cewe
+  makeBed(14.85, 0.25, 1.1, 2.0, '#ec4899', '#831843'); // Kasur Rina
+  makeBed(16.95, 0.25, 1.1, 2.0, '#f472b6', '#831843'); // Kasur Sari
+  nightStand(16.16, 0.25, '#fef08a');
+  // Meja rias kamar cewe + bangku kecil
+  item(14.7, 3.8, 0, 15.5, 5.5, 1.48, () => {
+    box(14.7, 3.8, 0, 0.75, 1.65, 0.78, '#fdf2f8');
+    box(14.74, 4.05, 0.78, 0.09, 1.15, 0.66, '#bae6fd');
+    box(15.05, 4.3, 0.78, 0.12, 0.12, 0.18, '#f43f5e');
+    box(15.05, 4.65, 0.78, 0.12, 0.12, 0.14, '#a855f7');
+  });
+  // Lemari baju kamar cewe
+  item(17.15, 3.8, 0, 18.08, 5.65, 2.15, () => {
+    box(17.15, 3.8, 0, 0.92, 1.85, 2.1, '#fce7f3');
+    box(17.12, 4.65, 0.9, 0.04, 0.12, 0.35, '#be185d', false);
+  });
+  plant(15.2, 7.4, 0.85, '#be185d');
+
+  // Kamar Cowo (4 Kasur + Nakas + 2 Lemari Loker + Rak Sepatu)
+  makeBed(18.85, 0.25, 1.05, 2.0, '#2563eb', '#1e293b'); // Molan
   makeBed(20.9, 0.25, 1.05, 2.0, '#0284c7', '#1e293b');  // Allfin
-  makeBed(18.95, 3.75, 1.05, 2.0, '#4f46e5', '#1e293b'); // Pak Budi
-  makeBed(20.9, 3.75, 1.05, 2.0, '#0ea5e9', '#1e293b');  // Bima
-
-  // 6. Area Makan & Ngopi (x=0..6, y=9..14.8)
-  item(2.2, 11.4, 0, 5.4, 12.6, 0.9, () => {
-    box(2.35, 11.55, 0, 2.9, 0.9, 0.78, '#78350f');
-    box(2.2, 11.4, 0.78, 3.2, 1.2, 0.08, '#fef3c7');
-    // piring, gelas kopi, teko
-    box(2.7, 11.7, 0.86, 0.4, 0.4, 0.04, '#ffffff');
-    box(4.2, 11.7, 0.4, 0.4, 0.04, '#ffffff');
-    box(3.55, 11.8, 0.86, 0.25, 0.25, 0.24, '#f59e0b');
+  nightStand(20.16, 0.25, '#93c5fd');
+  makeBed(18.85, 3.65, 1.05, 2.0, '#4f46e5', '#1e293b'); // Pak Budi
+  makeBed(20.9, 3.65, 1.05, 2.0, '#0ea5e9', '#1e293b');  // Bima
+  // Lemari loker baju cowo
+  item(18.75, 6.2, 0, 19.7, 7.8, 2.15, () => {
+    box(18.75, 6.2, 0, 0.92, 1.6, 2.1, '#334155');
+    box(19.68, 6.45, 0.95, 0.03, 0.12, 0.32, '#94a3b8', false);
+    box(19.68, 7.25, 0.95, 0.03, 0.12, 0.32, '#94a3b8', false);
   });
-  // Kursi makan
-  const stool = (cx, cy) => item(cx - 0.25, cy - 0.25, 0, cx + 0.25, cy + 0.25, 0.5, () => {
-    box(cx - 0.22, cy - 0.22, 0, 0.44, 0.44, 0.44, '#92400e');
-    box(cx - 0.25, cy - 0.25, 0.44, 0.5, 0.5, 0.06, '#fde68a');
+  // Rak sepatu & tas cowo
+  item(21.0, 6.3, 0, 21.88, 7.8, 1.15, () => {
+    box(21.0, 6.3, 0, 0.88, 1.5, 0.9, '#475569');
+    box(21.12, 6.5, 0.9, 0.55, 0.45, 0.22, '#f59e0b');
+    box(21.12, 7.15, 0.9, 0.55, 0.45, 0.2, '#ef4444');
   });
-  stool(3.0, 10.65); stool(4.5, 10.65);
 
+  // 6. Area Makan & Ngopi / Pantry (x=0..6.8, y=8.5..14.8)
+  // Kulkas 2 pintu
+  item(0.08, 8.9, 0, 0.95, 9.95, 2.25, () => {
+    box(0.08, 8.9, 0, 0.86, 1.05, 2.2, '#cbd5e1');
+    box(0.95, 9.0, 1.18, 0.04, 0.85, 0.04, '#475569', false);
+    box(0.95, 9.75, 1.38, 0.05, 0.06, 0.45, '#334155', false);
+    box(0.95, 9.75, 0.55, 0.05, 0.06, 0.48, '#334155', false);
+  });
+  // Dispenser galon air
+  item(0.15, 10.1, 0, 0.85, 10.85, 1.85, () => {
+    box(0.15, 10.1, 0, 0.7, 0.72, 1.15, '#f8fafc');
+    box(0.24, 10.19, 1.15, 0.52, 0.52, 0.65, '#38bdf8'); // galon biru
+  });
   // Coffee Bar & Mesin Espresso
-  item(0.05, 11.4, 0, 0.95, 14.4, 1.45, () => {
-    box(0.05, 11.4, 0, 0.9, 3.0, 0.82, '#451a03');
-    box(0.05, 11.4, 0.82, 0.9, 3.0, 0.06, '#e7e5e4');
-    box(0.2, 11.9, 0.88, 0.55, 0.55, 0.52, '#18181b');
-    box(0.25, 12.0, 1.05, 0.1, 0.1, 0.1, '#ef4444');
-    box(0.3, 13.1, 0.88, 0.24, 0.24, 0.22, '#f8fafc');
-    box(0.3, 13.5, 0.88, 0.24, 0.24, 0.22, '#f8fafc');
+  item(0.05, 11.3, 0, 0.95, 14.5, 1.48, () => {
+    box(0.05, 11.3, 0, 0.9, 3.2, 0.82, '#451a03');
+    box(0.05, 11.3, 0.82, 0.9, 3.2, 0.06, '#e7e5e4');
+    box(0.18, 11.75, 0.88, 0.56, 0.56, 0.54, '#18181b'); // mesin espresso
+    box(0.24, 11.86, 1.08, 0.1, 0.1, 0.1, '#ef4444');
+    box(0.24, 12.6, 0.88, 0.42, 0.45, 0.34, '#fde68a'); // kotak kue/snack
+    box(0.28, 13.35, 0.88, 0.24, 0.24, 0.22, '#f8fafc');
+    box(0.28, 13.85, 0.88, 0.24, 0.24, 0.22, '#f8fafc');
     for (let i = 0; i < 2; i++) {
       const ph = (state.t * 0.6 + i * 0.5) % 1;
       G.globalAlpha = (1 - ph) * 0.65;
-      const [sx, sy] = P(0.42, 13.2 + i * 0.4, 1.15 + ph * 0.5);
+      const [sx, sy] = P(0.4, 13.45 + i * 0.5, 1.15 + ph * 0.5);
       G.fillStyle = '#fff'; G.beginPath(); G.arc(sx + Math.sin(state.t * 3 + i) * 1.8, sy, cam.S * 0.07, 0, 7); G.fill();
       G.globalAlpha = 1;
     }
   });
+  // Meja Makan Panjang + Hidangan + 4 Kursi
+  item(2.2, 11.35, 0, 5.5, 12.65, 1.18, () => {
+    box(2.35, 11.5, 0, 3.0, 0.95, 0.78, '#78350f');
+    box(2.2, 11.35, 0.78, 3.3, 1.3, 0.08, '#fef3c7');
+    // 4 piring & makanan + teko
+    [[2.75, 11.55], [4.35, 11.55], [2.75, 12.15], [4.35, 12.15]].forEach(([px, py]) => {
+      box(px, py, 0.86, 0.38, 0.36, 0.04, '#ffffff');
+      box(px + 0.08, py + 0.08, 0.90, 0.22, 0.2, 0.06, '#f97316');
+    });
+    box(3.65, 11.82, 0.86, 0.28, 0.28, 0.26, '#f59e0b');
+  });
+  const stool = (cx, cy) => item(cx - 0.25, cy - 0.25, 0, cx + 0.25, cy + 0.25, 0.52, () => {
+    box(cx - 0.22, cy - 0.22, 0, 0.44, 0.44, 0.44, '#92400e');
+    box(cx - 0.25, cy - 0.25, 0.44, 0.5, 0.5, 0.07, '#fde68a');
+  });
+  stool(3.0, 10.65); stool(4.6, 10.65);
+  stool(3.0, 13.35); stool(4.6, 13.35);
+  plant(6.4, 9.3, 0.95);
 
-  // 7. Area Main Game (x=7.5..13.5, y=10.5..14.8)
-  item(8.2, 13.9, 0, 12.0, 14.6, 2.0, () => {
-    box(8.2, 13.9, 0, 3.8, 0.65, 0.58, '#1e293b');
-    box(8.6, 14.08, 0.58, 3.0, 0.14, 1.38, '#09090b'); // TV LED Besar
-    const [a, b, c, d] = [P(8.68, 14.06, 0.64), P(11.52, 14.06, 0.64), P(11.52, 14.06, 1.9), P(8.68, 14.06, 1.9)];
+  // 7. Area Main Game / Lounge (x=7.2..14.0, y=8.5..14.8)
+  // TV LED + PS5 + 2 Speaker Tower Neon
+  item(8.2, 13.9, 0, 12.2, 14.65, 2.05, () => {
+    box(8.2, 13.9, 0, 4.0, 0.68, 0.58, '#1e293b');
+    box(8.6, 14.08, 0.58, 3.2, 0.14, 1.42, '#09090b');
+    const [a, b, c, d] = [P(8.68, 14.06, 0.64), P(11.72, 14.06, 0.64), P(11.72, 14.06, 1.94), P(8.68, 14.06, 1.94)];
     const screenC = Math.sin(state.t * 3.5) > 0.3 ? '#3b82f6' : (Math.sin(state.t * 3.5) < -0.3 ? '#a855f7' : '#06b6d4');
     poly([a, b, c, d], screenC, false);
-    box(9.2, 13.94, 0.58, 0.55, 0.32, 0.14, '#f8fafc'); // Konsol PS5
-    box(10.2, 13.98, 0.58, 0.3, 0.2, 0.08, '#18181b');  // Stik 2
+    box(9.2, 13.94, 0.58, 0.55, 0.32, 0.14, '#f8fafc'); // PS5
+    box(10.3, 13.98, 0.58, 0.32, 0.2, 0.08, '#18181b'); // stik
   });
-  // Sofa Gaming Empuk
-  item(8.3, 11.05, 0, 11.9, 11.9, 0.9, () => {
-    box(8.3, 11.05, 0, 3.6, 0.85, 0.44, '#4338ca');
-    box(8.3, 11.05, 0.44, 3.6, 0.24, 0.48, '#312e81');
+  // Speaker Tower kiri & kanan
+  for (const sx of [7.35, 12.4]) {
+    item(sx, 14.0, 0, sx + 0.65, 14.6, 1.65, () => {
+      box(sx, 14.0, 0, 0.65, 0.6, 1.6, '#0f172a');
+      box(sx + 0.15, 13.98, 0.35, 0.35, 0.04, 0.35, '#6366f1', false);
+      box(sx + 0.15, 13.98, 0.95, 0.35, 0.04, 0.35, '#06b6d4', false);
+    });
+  }
+  // Sofa Gaming Empuk + Bantal
+  item(8.3, 11.0, 0, 12.1, 11.88, 0.92, () => {
+    box(8.3, 11.0, 0, 3.8, 0.85, 0.44, '#4338ca');
+    box(8.3, 11.0, 0.44, 3.8, 0.24, 0.48, '#312e81');
+    box(8.5, 11.24, 0.44, 0.45, 0.45, 0.22, '#f59e0b');
+    box(11.45, 11.24, 0.44, 0.45, 0.45, 0.22, '#06b6d4');
+  });
+  // Meja santai tengah area game (cemilan & minuman)
+  item(9.35, 12.6, 0, 11.05, 13.3, 0.62, () => {
+    box(9.4, 12.65, 0, 1.6, 0.6, 0.42, '#334155');
+    box(9.35, 12.6, 0.42, 1.7, 0.7, 0.06, '#38bdf8');
+    box(9.65, 12.78, 0.48, 0.35, 0.35, 0.14, '#fbbf24'); // mangkuk popcorn
+    box(10.35, 12.82, 0.48, 0.16, 0.16, 0.18, '#ef4444'); // soda
+    box(10.6, 12.82, 0.48, 0.16, 0.16, 0.18, '#22c55e');
+  });
+  // 2 Beanbag Gaming di kiri & kanan
+  item(7.2, 12.05, 0, 8.0, 12.85, 0.58, () => box(7.2, 12.05, 0, 0.8, 0.8, 0.46, '#f97316'));
+  item(12.35, 12.05, 0, 13.15, 12.85, 0.58, () => box(12.35, 12.05, 0, 0.8, 0.8, 0.46, '#14b8a6'));
+  // Rak pajangan piala / figur
+  item(13.25, 13.1, 0, 13.9, 14.5, 1.55, () => {
+    box(13.25, 13.1, 0, 0.65, 1.35, 1.4, '#1e293b');
+    box(13.4, 13.35, 1.4, 0.25, 0.25, 0.3, '#fbbf24'); // piala emas
+    box(13.4, 13.9, 1.4, 0.28, 0.28, 0.25, '#ec4899');
   });
 
-  // 8. Mushola dalam Gedung (x=14.6..21.9, y=9.2..14.8)
-  item(21.25, 11.0, 0, 21.9, 13.6, 2.5, () => {
-    box(21.35, 11.0, 0, 0.55, 2.6, 2.35, '#065f46'); // Mihrab hijau tua
-    box(21.28, 11.55, 0.2, 0.1, 1.5, 1.95, '#fbbf24'); // Bingkai emas kiblat
-    box(21.26, 11.7, 0.3, 0.06, 1.2, 1.65, '#064e3b');
+  // 8. Mushola dalam Gedung (x=14.6..21.9, y=9.0..14.8)
+  item(21.25, 10.9, 0, 21.92, 13.7, 2.65, () => {
+    box(21.35, 10.9, 0, 0.56, 2.8, 2.45, '#065f46'); // Mihrab hijau tua
+    box(21.28, 11.45, 0.2, 0.1, 1.7, 2.05, '#fbbf24'); // Bingkai emas kiblat
+    box(21.26, 11.62, 0.32, 0.06, 1.36, 1.72, '#064e3b');
   });
-  // Rak Al-Qur'an & Mukena
-  item(15.0, 14.25, 0, 16.6, 14.85, 1.25, () => {
-    box(15.0, 14.25, 0, 1.6, 0.6, 1.2, '#78350f');
-    box(15.15, 14.35, 0.65, 0.55, 0.4, 0.35, '#f8fafc'); // tumpukan mukena
-    box(15.85, 14.35, 0.65, 0.55, 0.4, 0.3, '#10b981');  // Al-Qur'an
+  // Papan Jadwal Sholat Digital di dinding kanan mushola
+  item(21.35, 9.15, 0, 21.9, 10.55, 2.25, () => {
+    box(21.45, 9.15, 0, 0.45, 1.4, 0.85, '#065f46');
+    box(21.42, 9.25, 1.05, 0.42, 1.2, 1.15, '#0f172a');
+    box(21.39, 9.35, 1.15, 0.04, 1.0, 0.95, '#10b981', false);
   });
+  // Rak Al-Qur'an, Mukena & Sarung
+  item(14.9, 14.2, 0, 16.85, 14.88, 1.38, () => {
+    box(14.9, 14.2, 0, 1.95, 0.65, 1.22, '#78350f');
+    box(15.05, 14.3, 0.65, 0.55, 0.42, 0.35, '#f8fafc'); // mukena
+    box(15.68, 14.3, 0.65, 0.5, 0.42, 0.32, '#10b981');  // Al-Qur'an
+    box(16.25, 14.3, 0.65, 0.48, 0.42, 0.3, '#0284c7');  // sarung
+  });
+  plant(21.45, 14.45, 0.9, '#065f46');
 
   const rpShort = (n) => {
     n = Math.round(n);
@@ -900,97 +1049,149 @@ export function createOffice(canvas) {
     return out;
   }
 
-  // ---- gambar lantai zona & dinding luar ----
+  // ---- gambar lantai zona, karpet, sajadah & dinding luar ----
   function drawFloorAndWalls() {
-    // Pondasi gedung 22x15
     box(0, 0, -0.45, W, D, 0.45, '#475569');
 
     for (let x = 0; x < W; x++) {
       for (let y = 0; y < D; y++) {
-        let c1 = '#e8e1ce', c2 = '#dbd3bd'; // Keramik krem utama
+        let c1 = '#e8e1ce', c2 = '#dbd3bd';
         if (x >= 14 && x < 18 && y <= 8) {
-          c1 = '#fce7f3'; c2 = '#fbcfe8'; // Kamar Cewe (Pink lembut)
+          c1 = '#fce7f3'; c2 = '#fbcfe8'; // Kamar Cewe
         } else if (x >= 18 && y <= 8) {
-          c1 = '#dbeafe'; c2 = '#bfdbfe'; // Kamar Cowo (Biru lembut)
+          c1 = '#dbeafe'; c2 = '#bfdbfe'; // Kamar Cowo
         } else if (x >= 15 && y >= 9) {
-          c1 = '#059669'; c2 = '#047857'; // Karpet Mushola (Hijau Zamrud)
+          c1 = '#059669'; c2 = '#047857'; // Karpet Mushola
         } else if (x >= 6 && x < 14 && y <= 8) {
-          c1 = '#f1f5f9'; c2 = '#e2e8f0'; // Lantai Granit Kantor & Akuntan
+          c1 = '#f1f5f9'; c2 = '#e2e8f0'; // Kantor & Akuntan
         } else if (x >= 7 && x < 14 && y >= 9) {
-          c1 = '#1e293b'; c2 = '#0f172a'; // Lantai Gaming Lounge
+          c1 = '#1e293b'; c2 = '#0f172a'; // Gaming Lounge
         }
         poly([P(x, y, 0), P(x + 1, y, 0), P(x + 1, y + 1, 0), P(x, y + 1, 0)], (x + y) % 2 ? c2 : c1, false);
       }
     }
 
-    // Garis shaf emas di karpet Mushola
-    for (const sx of [16.9, 18.6, 20.0]) {
+    const rug = (x0, y0, x1, y1, c) => poly([P(x0, y0, 0.012), P(x1, y0, 0.012), P(x1, y1, 0.012), P(x0, y1, 0.012)], c, false);
+
+    // Karpet Barber, Kantor, Kamar Cewe, Kamar Cowo, Pantry, Gaming
+    rug(2.3, 2.2, 4.6, 5.8, '#7f1d1d'); rug(2.5, 2.4, 4.4, 5.6, '#991b1b');
+    rug(6.5, 3.2, 10.3, 4.6, '#cbd5e1'); rug(6.7, 3.4, 10.1, 4.4, '#94a3b8');
+    rug(15.65, 2.7, 16.95, 5.8, '#f472b6'); rug(15.85, 2.9, 16.75, 5.6, '#fbcfe8');
+    rug(19.95, 2.3, 20.85, 6.2, '#1d4ed8'); rug(20.1, 2.5, 20.7, 6.0, '#3b82f6');
+    rug(1.8, 10.2, 5.9, 13.8, '#d6c6a5');
+    rug(8.0, 12.0, 12.3, 13.75, '#312e81'); rug(8.2, 12.2, 12.1, 13.55, '#1e1b4b');
+
+    // Garis shaf emas + 6 sajadah individu di Mushola
+    for (const sx of [16.9, 18.9, 20.3]) {
       poly([P(sx, 10.2, 0.015), P(sx + 0.08, 10.2, 0.015), P(sx + 0.08, 14.3, 0.015), P(sx, 14.3, 0.015)], '#fbbf24', false);
     }
+    const sajadah = (x, y, c) => {
+      rug(x - 0.55, y - 0.36, x + 0.55, y + 0.36, '#fef3c7');
+      rug(x - 0.48, y - 0.29, x + 0.48, y + 0.29, c);
+    };
+    sajadah(19.7, 11.1, '#065f46'); sajadah(19.7, 12.2, '#065f46'); sajadah(19.7, 13.3, '#065f46');
+    sajadah(18.4, 12.2, '#047857');
+    sajadah(16.0, 11.4, '#0d9488'); sajadah(16.0, 12.9, '#0d9488');
 
-    // Karpet merah ruang barber
-    const rug = (x0, y0, x1, y1, c) => poly([P(x0, y0, 0.012), P(x1, y0, 0.012), P(x1, y1, 0.012), P(x0, y1, 0.012)], c, false);
-    rug(2.3, 2.2, 4.6, 5.8, '#7f1d1d');
-    rug(2.5, 2.4, 4.4, 5.6, '#991b1b');
-
-    // Karpet neon area gaming
-    rug(8.0, 12.1, 12.2, 13.7, '#312e81');
-    rug(8.2, 12.3, 12.0, 13.5, '#1e1b4b');
-
-    // Dinding luar belakang (y=0 dan x=0)
+    // Dinding luar belakang
     box(-0.4, -0.4, 0, W + 0.4, 0.4, WALL_H, '#334155');
     box(-0.4, -0.4, 0, 0.4, D + 0.4, WALL_H, '#1e293b');
 
-    // Bayangan ambient occlusion halus di dasar dinding luar
-    poly([P(0, 0, 0.01), P(W, 0, 0.01), P(W, 0.35, 0.01), P(0, 0.35, 0.01)], 'rgba(0,0,0,0.16)', false);
-    poly([P(0, 0, 0.01), P(0.35, 0, 0.01), P(0.35, D, 0.01), P(0, D, 0.01)], 'rgba(0,0,0,0.16)', false);
+    // Ambient occlusion dasar dinding
+    poly([P(0, 0, 0.01), P(W, 0, 0.01), P(W, 0.38, 0.01), P(0, 0.38, 0.01)], 'rgba(0,0,0,0.16)', false);
+    poly([P(0, 0, 0.01), P(0.38, 0, 0.01), P(0.38, D, 0.01), P(0, D, 0.01)], 'rgba(0,0,0,0.16)', false);
 
     // Dekorasi dinding kanan-belakang (y=0)
     wallPlane('R', () => {
-      G.fillStyle = '#1e293b'; G.fillRect(0, WALL_H - 1.0, W, 1.0);
-      G.fillStyle = '#f59e0b'; G.fillRect(0, WALL_H - 1.04, W, 0.05);
+      G.fillStyle = '#1e293b'; G.fillRect(0, WALL_H - 1.05, W, 1.05);
+      G.fillStyle = '#f59e0b'; G.fillRect(0, WALL_H - 1.08, W, 0.05);
 
       // Papan GC BARBER
-      G.fillStyle = '#090d16'; rrect(0.8, 0.45, 3.8, 0.85, 0.08); G.fill();
-      G.strokeStyle = '#f59e0b'; G.lineWidth = 0.04; rrect(0.8, 0.45, 3.8, 0.85, 0.08); G.stroke();
-      wtext('GC BARBER', 2.7, 1.04, 0.46, '#fbbf24', 'center', '900');
+      G.fillStyle = '#090d16'; rrect(0.7, 0.42, 3.8, 0.9, 0.08); G.fill();
+      G.strokeStyle = '#f59e0b'; G.lineWidth = 0.04; rrect(0.7, 0.42, 3.8, 0.9, 0.08); G.stroke();
+      wtext('GC BARBER', 2.6, 1.02, 0.45, '#fbbf24', 'center', '900');
+      wtext('PRIA • POTONG • RAPI', 2.6, 1.23, 0.14, '#e5e7eb', 'center', '700');
 
-      // Papan KANTOR & AKUNTAN
-      G.fillStyle = '#090d16'; rrect(6.8, 0.45, 5.8, 0.85, 0.08); G.fill();
-      G.strokeStyle = '#38bdf8'; G.lineWidth = 0.04; rrect(6.8, 0.45, 5.8, 0.85, 0.08); G.stroke();
-      wtext('KANTOR & AKUNTAN', 9.7, 1.03, 0.36, '#38bdf8', 'center', '900');
+      // Rak produk barber + jam dinding real-time
+      G.fillStyle = '#4b3621'; G.fillRect(0.65, 2.05, 1.65, 0.07);
+      [['#38bdf8', 0.78], ['#f59e0b', 1.08], ['#ef4444', 1.38], ['#a3e635', 1.68]].forEach(([c, u]) => {
+        G.fillStyle = c; rrect(u, 1.72, 0.2, 0.32, 0.04); G.fill();
+      });
+      const dt = new Date();
+      G.save(); G.translate(4.85, 1.25);
+      G.fillStyle = '#f8fafc'; G.beginPath(); G.arc(0, 0, 0.34, 0, 7); G.fill();
+      G.strokeStyle = '#1f2937'; G.lineWidth = 0.05; G.stroke();
+      const hr = ((dt.getHours() % 12) + dt.getMinutes() / 60) / 12 * Math.PI * 2;
+      const mn = (dt.getMinutes() + dt.getSeconds() / 60) / 60 * Math.PI * 2;
+      G.strokeStyle = '#111'; G.lineWidth = 0.06;
+      G.beginPath(); G.moveTo(0, 0); G.lineTo(Math.sin(hr) * 0.18, -Math.cos(hr) * 0.18); G.stroke();
+      G.lineWidth = 0.04; G.beginPath(); G.moveTo(0, 0); G.lineTo(Math.sin(mn) * 0.25, -Math.cos(mn) * 0.25); G.stroke();
+      G.restore();
 
-      // Label KAMAR CEWE (Rina & Sari)
-      G.fillStyle = '#831843'; rrect(14.7, 0.55, 3.2, 0.68, 0.08); G.fill();
-      wtext('KAMAR RINA (CEWE)', 16.3, 1.0, 0.24, '#fbcfe8', 'center', '900');
+      // Papan KANTOR & AKUNTAN + Daftar Harga + AC dinding
+      G.fillStyle = '#090d16'; rrect(6.8, 0.42, 5.6, 0.86, 0.08); G.fill();
+      G.strokeStyle = '#38bdf8'; G.lineWidth = 0.04; rrect(6.8, 0.42, 5.6, 0.86, 0.08); G.stroke();
+      wtext('KANTOR & AKUNTAN', 9.6, 1.0, 0.36, '#38bdf8', 'center', '900');
 
-      // Label KAMAR COWO (Kapster)
-      G.fillStyle = '#1e3a8a'; rrect(18.7, 0.55, 3.0, 0.68, 0.08); G.fill();
-      wtext('KAMAR KAPSTER', 20.2, 1.0, 0.24, '#bfdbfe', 'center', '900');
+      G.fillStyle = '#fef3c7'; rrect(6.0, 1.45, 1.45, 1.15, 0.05); G.fill();
+      G.fillStyle = '#b45309'; G.fillRect(6.0, 1.45, 1.45, 0.24);
+      wtext('HARGA', 6.72, 1.64, 0.16, '#fff', 'center');
+      for (let i = 0; i < 3; i++) { G.fillStyle = '#92400e'; G.fillRect(6.15, 1.85 + i * 0.22, 0.72, 0.05); G.fillRect(7.0, 1.85 + i * 0.22, 0.3, 0.05); }
+
+      // Unit AC dinding (Kantor, Kamar Cewe, Kamar Cowo)
+      const ac = (u) => {
+        G.fillStyle = '#f8fafc'; rrect(u, 0.55, 1.25, 0.42, 0.06); G.fill();
+        G.fillStyle = '#334155'; G.fillRect(u + 0.1, 0.84, 1.05, 0.07);
+        G.fillStyle = '#22c55e'; G.fillRect(u + 1.05, 0.65, 0.08, 0.08);
+      };
+      ac(12.6);
+
+      // Label KAMAR CEWE + Jendela pastel
+      G.fillStyle = '#831843'; rrect(14.7, 0.46, 3.2, 0.66, 0.08); G.fill();
+      wtext('KAMAR RINA (CEWE)', 16.3, 0.9, 0.23, '#fbcfe8', 'center', '900');
+      G.fillStyle = '#e0f2fe'; rrect(15.5, 1.35, 1.6, 1.15, 0.06); G.fill();
+      G.strokeStyle = '#f472b6'; G.lineWidth = 0.08; rrect(15.5, 1.35, 1.6, 1.15, 0.06); G.stroke();
+
+      // Label KAMAR COWO + Jendela biru
+      G.fillStyle = '#1e3a8a'; rrect(18.7, 0.46, 3.0, 0.66, 0.08); G.fill();
+      wtext('KAMAR KAPSTER', 20.2, 0.9, 0.23, '#bfdbfe', 'center', '900');
+      G.fillStyle = '#bae6fd'; rrect(19.4, 1.35, 1.6, 1.15, 0.06); G.fill();
+      G.strokeStyle = '#3b82f6'; G.lineWidth = 0.08; rrect(19.4, 1.35, 1.6, 1.15, 0.06); G.stroke();
     });
 
     // Dekorasi dinding kiri (x=0)
     wallPlane('L', () => {
-      G.fillStyle = '#1e293b'; G.fillRect(0, WALL_H - 1.0, D, 1.0);
-      G.fillStyle = '#f59e0b'; G.fillRect(0, WALL_H - 1.04, D, 0.05);
-      // Cermin Barber (u = D - y)
+      G.fillStyle = '#1e293b'; G.fillRect(0, WALL_H - 1.05, D, 1.05);
+      G.fillStyle = '#f59e0b'; G.fillRect(0, WALL_H - 1.08, D, 0.05);
+
+      // Cermin Barber berlampu LED
       [[1.5, 3.4], [4.5, 6.4]].forEach(([y0, y1]) => {
         const u0 = D - y1, w = y1 - y0;
-        G.fillStyle = '#e5e7eb'; rrect(u0 - 0.06, 0.75, w + 0.12, 1.55, 0.05); G.fill();
+        G.fillStyle = '#fef08a'; rrect(u0 - 0.08, 0.72, w + 0.16, 1.62, 0.06); G.fill();
         const g = G.createLinearGradient(u0, 0.82, u0 + w, 2.22);
         g.addColorStop(0, '#bae6fd'); g.addColorStop(0.5, '#e0f2fe'); g.addColorStop(1, '#7dd3fc');
-        G.fillStyle = g; rrect(u0, 0.82, w, 1.4, 0.04); G.fill();
+        G.fillStyle = g; rrect(u0, 0.82, w, 1.42, 0.04); G.fill();
+        G.fillStyle = 'rgba(255,255,255,.55)';
+        G.beginPath(); G.moveTo(u0 + 0.15, 0.82); G.lineTo(u0 + 0.48, 0.82); G.lineTo(u0 + 0.1, 2.24); G.lineTo(u0, 2.24); G.lineTo(u0, 1.3); G.closePath(); G.fill();
       });
-      // Pintu Masuk Utama (y=7.0..8.0 => u=7.0..8.0)
-      const open = state.doorOpen;
-      G.fillStyle = '#090d16'; G.fillRect(6.9, 0.6, 1.2, 2.78);
-      const pw = 1.1 * (1 - open * 0.85);
-      G.fillStyle = '#7c2d12'; G.fillRect(6.95 + (1.1 - pw), 0.65, pw, 2.68);
-      G.fillStyle = '#bae6fd'; G.fillRect(7.08 + (1.1 - pw), 0.85, Math.max(0, pw - 0.24), 1.05);
 
-      // Papan Area Makan & Ngopi
-      G.fillStyle = '#090d16'; rrect(1.2, 0.55, 4.4, 0.72, 0.08); G.fill();
-      wtext('MAKAN • NGOPI • GAME', 3.4, 1.02, 0.28, '#a78bfa', 'center', '900');
+      // Pintu Masuk Utama (y=7.0..8.0 => u=7.0..8.0) + Neon OPEN
+      const open = state.doorOpen;
+      G.fillStyle = '#090d16'; G.fillRect(6.9, 0.6, 1.2, 2.8);
+      const pw = 1.1 * (1 - open * 0.85);
+      G.fillStyle = '#7c2d12'; G.fillRect(6.95 + (1.1 - pw), 0.65, pw, 2.72);
+      G.fillStyle = '#bae6fd'; G.fillRect(7.08 + (1.1 - pw), 0.85, Math.max(0, pw - 0.24), 1.05);
+      G.fillStyle = '#090d16'; rrect(8.2, 1.1, 0.85, 0.42, 0.05); G.fill();
+      wtext('OPEN', 8.62, 1.41, 0.24, '#f43f5e', 'center', '900');
+
+      // Papan Pantry & Menu Kopi
+      G.fillStyle = '#090d16'; rrect(1.0, 0.48, 4.6, 0.72, 0.08); G.fill();
+      wtext('MAKAN • NGOPI • GAME', 3.3, 0.96, 0.28, '#a78bfa', 'center', '900');
+
+      G.fillStyle = '#1c1917'; rrect(1.1, 1.4, 2.1, 1.1, 0.06); G.fill();
+      G.strokeStyle = '#f59e0b'; G.lineWidth = 0.03; rrect(1.1, 1.4, 2.1, 1.1, 0.06); G.stroke();
+      wtext('MENU KOPI', 2.15, 1.72, 0.2, '#fbbf24', 'center', '900');
+      wtext('KOPI • TEH • MIE', 2.15, 2.12, 0.14, '#fef3c7', 'center', '700');
     });
   }
 
@@ -1082,11 +1283,10 @@ export function createOffice(canvas) {
 
     drawFloorAndWalls();
 
-    // Label kecil lantai Mushola
-    const [mx, my] = P(18.0, 9.7, 0.02);
+    const [mx, my] = P(18.1, 9.7, 0.02);
     ctx.save();
-    ctx.font = `900 ${Math.max(8, cam.S * 0.55)}px system-ui, sans-serif`;
-    ctx.fillStyle = 'rgba(254, 243, 199, 0.85)';
+    ctx.font = `900 ${Math.max(8, cam.S * 0.52)}px system-ui, sans-serif`;
+    ctx.fillStyle = 'rgba(254, 243, 199, 0.9)';
     ctx.textAlign = 'center';
     ctx.fillText('🕌 MUSHOLA', mx, my);
     ctx.restore();

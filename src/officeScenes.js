@@ -279,7 +279,7 @@ export function createDirector(office, getData, onLog) {
               await wait(rnd(10, 15));
               await a.unsit();
             } else if (choice === 'eat') {
-              const eSeat = idx % 2 === 0 ? SEATS.eat0 : SEATS.eat1;
+              const eSeat = [SEATS.eat0, SEATS.eat1, SEATS.eat2, SEATS.eat3][idx % 4];
               await a.sit(eSeat);
               a.act = 'eat';
               a.say('Makan santai dulu 🍛', 2.0);
@@ -319,7 +319,7 @@ export function createDirector(office, getData, onLog) {
           await wait(rnd(5, 8));
           await a.unsit();
         } else if (idleChoice === 'eat') {
-          const eSeat = idx % 2 === 0 ? SEATS.eat0 : SEATS.eat1;
+          const eSeat = [SEATS.eat0, SEATS.eat1, SEATS.eat2, SEATS.eat3][idx % 4];
           await a.sit(eSeat);
           a.act = 'eat';
           a.say('Makan / ngemil dulu 🍛', 1.8);
