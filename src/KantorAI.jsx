@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Mic, Send, X, Lock, ZoomIn, ZoomOut } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import { createOffice } from './officeEngine';
-import { createDirector } from './officeScenes';
+import { createDirector, getScheduleStatus } from './officeScenes';
 import { localAnswer, todayStats, rp } from './officeBrain';
 
 // Kantor AI GC Barber — kantor 3D isometrik yang hidup.
@@ -50,7 +50,7 @@ export function OfficeIcon({ pulse }) {
   );
 }
 
-export default function KantorAI({ role, pin, me, onSaved, onClose, transactions = [], expenses = [], employees = [], canView = false, todayStr, events = [], consume }) {
+export default function KantorAI({ role, pin, me, onSaved, onClose, transactions = [], expenses = [], savings = [], employees = [], canView = false, todayStr, events = [], consume }) {
   const isOwner = role === 'owner';
   const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
 
@@ -71,7 +71,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
 
   // data terbaru untuk adegan & jawaban (tanpa membuat ulang kantor)
   const dataRef = useRef({});
-  dataRef.current = { transactions, expenses, employees, today: todayStr, role, me, canView };
+  dataRef.current = { transactions, expenses, savings, employees, today: todayStr, role, me, canView };
   const pickRef = useRef(null);
 
   const current = AGENTS.find((a) => a.key === agent) || null;
@@ -79,6 +79,10 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
   const pending = (agent && pendings[agent]) || null;
   const loading = loadingKey !== null;
   const stats = todayStats(transactions, expenses, todayStr);
+  const savTotal = (savings || []).reduce((acc, x) => acc + (Number(x.amount) || 0), 0);
+  const savPct = Math.min(100, (savTotal / 10000000) * 100);
+  const [schedLabel, setSchedLabel] = useState(() => getScheduleStatus().label);
+  useEffect(() => { const id = setInterval(() => setSchedLabel(getScheduleStatus().label), 30000); return () => clearInterval(id); }, []);
 
   // ---- bangun kantor 3D sekali ----
   useEffect(() => {
@@ -99,7 +103,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
   }, [events]); // eslint-disable-line
 
   // papan laporan mengikuti data terbaru bila tidak sedang ada adegan
-  useEffect(() => { if (directorRef.current && !events.length) directorRef.current.syncBoard(false); }, [transactions, expenses]); // eslint-disable-line
+  useEffect(() => { if (directorRef.current && !events.length) directorRef.current.syncBoard(false); }, [transactions, expenses, savings]); // eslint-disable-line
 
   useEffect(() => { if (endRef.current) endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [msgs, pendings, loadingKey, agent]);
   useEffect(() => {
@@ -236,10 +240,12 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
 
       <div className="relative flex-1 min-h-[200px]" style={{ background: 'radial-gradient(ellipse at 50% 35%, #1b2234 0%, #0b0d12 75%)' }}>
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" aria-label="Kantor 3D GC Barber" />
-        <div className="absolute left-2 top-2 flex gap-1.5 text-[10px] font-bold pointer-events-none">
+        <div className="absolute left-2 top-2 right-2 flex flex-wrap gap-1.5 text-[10px] font-bold pointer-events-none">
           <span className="px-2 py-1 rounded-lg bg-black/70 text-emerald-300 border border-emerald-500/30">Masuk {rp(stats.income)}</span>
           <span className="px-2 py-1 rounded-lg bg-black/70 text-rose-300 border border-rose-500/30">Keluar {rp(stats.expense)}</span>
           <span className="px-2 py-1 rounded-lg bg-black/70 text-amber-300 border border-amber-500/30">{stats.heads} kepala</span>
+          <span className="px-2 py-1 rounded-lg bg-black/70 text-cyan-300 border border-cyan-500/30">Nabung {rp(savTotal)} / 10jt ({savPct.toFixed(1)}%)</span>
+          <span className="px-2 py-1 rounded-lg bg-black/70 text-violet-200 border border-violet-500/30">{schedLabel}</span>
         </div>
         {feed.length > 0 && (
           <div className="absolute left-2 right-2 bottom-2 space-y-1 pointer-events-none">

@@ -3636,6 +3636,7 @@ export default function App() {
               onClose={() => setShowOffice(false)}
               transactions={transactions}
               expenses={expenses}
+              savings={savingsAll}
               employees={employees}
               canView={canViewOtherEarnings}
               todayStr={todayStr}
