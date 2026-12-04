@@ -1,5 +1,5 @@
 // Mesin 3D isometrik "Kantor GC Barber" v8 — murni canvas 2D, tanpa library tambahan.
-// v9: GRAFIK HD HALUS (bukan pixel lagi): adegan digambar langsung di resolusi penuh layar (anti-alias), latar malam biru tua.
+// v9: GRAFIK HD HALUS (bukan pixel lagi): adegan digambar langsung di resolusi penuh layar (anti-alias), latar langit mengikuti jam asli (siang/senja/malam).
 // v9: Kepala karikatur (foto wajah) kini digambar BERSAMA badan pada urutan kedalaman yang sama, jadi tertutup tembok/furnitur di depannya.
 // v8 (gaya hangat dipertahankan):
 // - Lantai bertekstur (papan kayu, karpet, keramik catur), dinding krem + lis kayu, sekat kayu hangat.
@@ -303,19 +303,30 @@ class Actor {
 }
 
 // Gambar antrean foto wajah SEKARANG (dipanggil tepat setelah badan aktor, sebelum item berikutnya di depth-sort)
+const faceSmall = new WeakMap();
+function smallFace(img) {   // perkecil foto SEKALI (maks 160px) supaya tiap frame tidak menggambar ulang gambar besar
+  let c = faceSmall.get(img);
+  if (c) return c;
+  const sc = Math.min(1, 160 / img.naturalWidth);
+  c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * sc)); c.height = Math.max(1, Math.round(img.naturalHeight * sc));
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height);
+  faceSmall.set(img, c);
+  return c;
+}
 function flushPhotos(g) {
   for (const q of photoQ) {
     g.save();
     g.globalAlpha = q.alpha;
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-    const iw = q.img.naturalWidth, ih = q.img.naturalHeight;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low';
+    const src = smallFace(q.img), iw = src.width, ih = src.height;
     if (q.clip) {
       const { cx, cy, rx, ry } = q.clip;
       g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.clip();
-      g.drawImage(q.img, q.crop[0] * iw, q.crop[1] * ih, q.crop[2] * iw, q.crop[3] * ih, cx - rx, cy - ry, rx * 2, ry * 2);
+      g.drawImage(src, q.crop[0] * iw, q.crop[1] * ih, q.crop[2] * iw, q.crop[3] * ih, cx - rx, cy - ry, rx * 2, ry * 2);
     } else {
       const w = q.w, h = w * ih / iw;
-      g.drawImage(q.img, q.x - w / 2, q.y - h, w, h);
+      g.drawImage(src, q.x - w / 2, q.y - h, w, h);
     }
     g.restore();
   }
@@ -868,7 +879,7 @@ export function createOffice(canvas) {
 
   function resize() {
     const r = canvas.getBoundingClientRect();
-    state.dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    state.dpr = Math.min(1.5, window.devicePixelRatio || 1);
     state.w = Math.max(80, r.width); state.h = Math.max(80, r.height);
     canvas.width = Math.round(state.w * state.dpr); canvas.height = Math.round(state.h * state.dpr);
     const sw = (state.w - 10) / (W + D);
@@ -1694,28 +1705,74 @@ export function createOffice(canvas) {
 
 
   // Cahaya hangat lembut per ruangan
-  function lightPool(x, y, rad, rgb, a) {
+  const lightSprites = new Map();
+  function lightPool(x, y, rad, rgb, al) {
     const [sx, sy] = P(x, y, 0.02);
     const R = rad * cam.S;
+    const Rq = Math.max(16, Math.round(R / 16) * 16);
+    const key = rgb + '|' + al + '|' + Rq;
+    let sp = lightSprites.get(key);
+    if (!sp) {
+      sp = document.createElement('canvas'); sp.width = sp.height = Rq * 2;
+      const c = sp.getContext('2d');
+      const g = c.createRadialGradient(Rq, Rq, 0, Rq, Rq, Rq);
+      g.addColorStop(0, `rgba(${rgb},${al})`); g.addColorStop(0.55, `rgba(${rgb},${al * 0.45})`); g.addColorStop(1, `rgba(${rgb},0)`);
+      c.fillStyle = g; c.fillRect(0, 0, Rq * 2, Rq * 2);
+      if (lightSprites.size > 60) lightSprites.clear();
+      lightSprites.set(key, sp);
+    }
     G.save();
     G.globalCompositeOperation = 'lighter';
+    G.globalAlpha = 0.3 + 0.7 * sky.night;   // lampu redup saat siang
     G.translate(sx, sy); G.scale(1, 0.56);
-    const g = G.createRadialGradient(0, 0, 0, 0, 0, R);
-    g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(0.55, `rgba(${rgb},${a * 0.45})`); g.addColorStop(1, `rgba(${rgb},0)`);
-    G.fillStyle = g; G.beginPath(); G.arc(0, 0, R, 0, 7); G.fill();
+    G.drawImage(sp, -R, -R, R * 2, R * 2);
     G.restore();
   }
 
+  // ---- langit mengikuti jam asli perangkat (malam / subuh / siang / senja) ----
+  const SKY = [ // [jam, warna tengah, warna tepi]
+    [0, '#16224a', '#090d1f'], [5, '#16224a', '#090d1f'], [6.5, '#ffb37a', '#4a5a8c'],
+    [8, '#bfe3ff', '#6fa8e0'], [16, '#bfe3ff', '#6fa8e0'], [17.5, '#ff9a62', '#5a4a88'],
+    [19, '#16224a', '#090d1f'], [24, '#16224a', '#090d1f'],
+  ];
+  const hx = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const mixHex = (c1, c2, f) => { const p = hx(c1), q = hx(c2); return `rgb(${p.map((v, i) => Math.round(v + (q[i] - v) * f)).join(',')})`; };
+  function skyNow() {
+    const d = new Date(), h = d.getHours() + d.getMinutes() / 60;
+    let i = 0; while (i < SKY.length - 2 && h >= SKY[i + 1][0]) i++;
+    const A = SKY[i], B = SKY[i + 1], f = (h - A[0]) / (B[0] - A[0]);
+    const nightAt = (hh) => (hh <= 5 || hh >= 19 ? 1 : hh >= 8 && hh <= 16 ? 0 : hh < 8 ? 1 - (hh - 5) / 3 : (hh - 16) / 3);
+    return { h, c0: mixHex(A[1], B[1], f), c1: mixHex(A[2], B[2], f), night: nightAt(h) };
+  }
+  let sky = skyNow(), skyAt = 0;
+  let bgCache = null;
   function drawNightBg() {
-    const g = G.createRadialGradient(state.w / 2, state.h * 0.5, 0, state.w / 2, state.h * 0.5, Math.max(state.w, state.h) * 0.75);
-    g.addColorStop(0, '#16224a'); g.addColorStop(1, '#090d1f');
-    G.fillStyle = g; G.fillRect(0, 0, state.w, state.h);
-    for (let i = 0; i < 70; i++) {
+    if (state.t - skyAt > 20 || skyAt > state.t) { sky = skyNow(); skyAt = state.t; }
+    const key = state.w + 'x' + state.h + 'x' + state.dpr + sky.c0 + sky.c1;
+    if (!bgCache || bgCache.key !== key) {
+      const cv = document.createElement('canvas'); cv.width = Math.round(state.w * state.dpr); cv.height = Math.round(state.h * state.dpr);
+      const c = cv.getContext('2d'); c.scale(state.dpr, state.dpr);
+      const g = c.createRadialGradient(state.w / 2, state.h * 0.5, 0, state.w / 2, state.h * 0.5, Math.max(state.w, state.h) * 0.75);
+      g.addColorStop(0, sky.c0); g.addColorStop(1, sky.c1);
+      c.fillStyle = g; c.fillRect(0, 0, state.w, state.h);
+      bgCache = { key, cv };
+    }
+    G.drawImage(bgCache.cv, 0, 0, state.w, state.h);
+    // bintang hanya saat malam
+    if (sky.night > 0.02) for (let i = 0; i < 70; i++) {
       const sx = hsh(i, 1.7) * state.w, sy = hsh(i, 9.1) * state.h;
       const tw = 0.25 + 0.35 * Math.abs(Math.sin(state.t * 0.8 + i));
-      G.fillStyle = `rgba(190,205,255,${tw * (0.4 + hsh(i, 4.4) * 0.6)})`;
+      G.fillStyle = `rgba(190,205,255,${tw * (0.4 + hsh(i, 4.4) * 0.6) * sky.night})`;
       G.fillRect(sx, sy, cam.px, cam.px);
     }
+    // matahari (06-18) atau bulan (malam) bergerak melintasi langit
+    const day = sky.h >= 6 && sky.h <= 18;
+    const t = day ? (sky.h - 6) / 12 : ((sky.h >= 18 ? sky.h - 18 : sky.h + 6) / 12);
+    const mx = state.w * (0.08 + 0.84 * t), my = state.h * (0.16 - 0.1 * Math.sin(Math.PI * t)) + 8, r = Math.max(10, state.h * 0.035);
+    G.save();
+    G.globalAlpha = 0.28; G.fillStyle = day ? '#fff2b0' : '#dbe6ff'; G.beginPath(); G.arc(mx, my, r * 1.9, 0, 7); G.fill();
+    G.globalAlpha = 0.95; G.fillStyle = day ? '#ffe27a' : '#eef3ff'; G.beginPath(); G.arc(mx, my, r, 0, 7); G.fill();
+    G.restore();
   }
 
   function render() {
