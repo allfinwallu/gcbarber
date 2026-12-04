@@ -650,7 +650,7 @@ function drawActor(a, t) {
 export function createOffice(canvas) {
   const ctx = canvas.getContext('2d');
   const state = {
-    w: 300, h: 300, dpr: 1, q: 1, pCam: { ox: 0, oy: 0, S: 0 }, camMoveT: 0, pinch: null, pts: new Map(), onZoom: null, slow: 0, fast: 0, baseS: 14, zoom: 1, panX: 0, panY: 0,
+    w: 300, h: 300, dpr: 1, q: 1, pCam: { ox: 0, oy: 0, S: 0 }, camMoveT: 0, pinch: null, pts: new Map(), onZoom: null, slow: 0, fast: 0, lv: 0, minLv: 0, ema: 0, lastTs: 0, evalN: 0, fastN: 0, lastUp: 0, mode: 'auto', baseS: 14, zoom: 1, panX: 0, panY: 0,
     t: 0, last: 0, raf: 0, dead: false, timers: [], floaters: [], parts: [],
     focus: null, doorOpen: 0, doorUntil: 0,
     board: {
@@ -876,11 +876,23 @@ export function createOffice(canvas) {
   api.zoom = () => state.zoom;
   api.onPick = (fn) => { state.onPick = fn; };
   api.onZoom = (fn) => { state.onZoom = fn; };
+  // Mode kualitas: 'auto' (menyesuaikan sendiri), 'lite' (hemat, paling lancar), 'hd' (paling tajam)
+  api.setQuality = (mode) => {
+    state.mode = mode === 'lite' || mode === 'hd' ? mode : 'auto';
+    state.minLv = 0; state.ema = 0; state.evalN = 0; state.fastN = 0;
+    state.lv = state.mode === 'lite' ? 2 : 0;
+    floorCache = null; resize();
+  };
+  api.quality = () => ({ mode: state.mode, lv: state.lv });
   api.dust = (x, y, z, color) => { state.parts.push({ x, y, z, vz: 0, vx: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.5) * 0.5, color, t: 0, life: 1.1 }); };
 
+  const LV_Q = [1, 0.8, 0.65, 0.5];   // skala resolusi per tingkat hemat (0 = penuh)
   function resize() {
     const r = canvas.getBoundingClientRect();
-    state.dpr = Math.min(2, window.devicePixelRatio || 1) * (state.q || 1);   // q turun otomatis hanya jika perangkat lambat
+    // Android kelas menengah: batas awal 1.5x (piksel jauh lebih sedikit, tetap tajam); iPhone/Mac & mode HD boleh 2x.
+    const apple = /iPhone|iPad|iPod|Macintosh/i.test(navigator.userAgent || '');
+    const cap = state.mode === 'hd' || apple ? 2 : 1.5;
+    state.dpr = Math.min(cap, window.devicePixelRatio || 1) * LV_Q[state.lv];   // lv naik otomatis hanya jika perangkat lambat
     state.w = Math.max(80, r.width); state.h = Math.max(80, r.height);
     canvas.width = Math.round(state.w * state.dpr); canvas.height = Math.round(state.h * state.dpr);
     const sw = (state.w - 10) / (W + D);
@@ -1749,6 +1761,7 @@ export function createOffice(canvas) {
   // Cahaya hangat lembut per ruangan
   const lightSprites = new Map();
   function lightPool(x, y, rad, rgb, al) {
+    if (state.lv >= 2) return;   // mode hemat: lewati cahaya 'lighter' (boros GPU di HP kelas menengah)
     const [sx, sy] = P(x, y, 0.02);
     const R = rad * cam.S;
     const Rq = Math.max(16, Math.round(R / 16) * 16);
@@ -1801,7 +1814,7 @@ export function createOffice(canvas) {
     }
     G.drawImage(bgCache.cv, 0, 0, state.w, state.h);
     // bintang hanya saat malam
-    if (sky.night > 0.02) for (let i = 0; i < 70; i++) {
+    if (sky.night > 0.02 && state.lv < 2) for (let i = 0; i < 70; i++) {
       const sx = hsh(i, 1.7) * state.w, sy = hsh(i, 9.1) * state.h;
       const tw = 0.25 + 0.35 * Math.abs(Math.sin(state.t * 0.8 + i));
       G.fillStyle = `rgba(190,205,255,${tw * (0.4 + hsh(i, 4.4) * 0.6) * sky.night})`;
@@ -1824,7 +1837,7 @@ export function createOffice(canvas) {
     cam.px = 1;
     G = ctx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = state.lv >= 1 ? 'low' : 'high';
     ctx.clearRect(0, 0, state.w, state.h);
     drawNightBg();
     photoQ.length = 0;
@@ -1844,7 +1857,7 @@ export function createOffice(canvas) {
       const moving = now - state.camMoveT < 140;
       const bk = [state.w, state.h, dpr, Math.floor(Date.now() / 60000), Math.round(state.doorOpen * 40)].join('|');
       const camOk = floorCache && Math.abs(cam.ox - floorCache.ox) < 0.3 && Math.abs(cam.oy - floorCache.oy) < 0.3 && Math.abs(cam.S - floorCache.S) < 0.005;
-      const need = !floorCache || floorCache.bk !== bk || (!camOk && (!moving || now - floorCache.t > 100));
+      const need = !floorCache || floorCache.bk !== bk || (!camOk && (!moving || now - floorCache.t > (state.lv >= 1 ? 320 : 100)));
       if (need) {
         if (!floorCache) floorCache = { cv: document.createElement('canvas') };
         const cv = floorCache.cv;
@@ -1946,13 +1959,22 @@ export function createOffice(canvas) {
     const dt = Math.min(0.05, state.last ? (ts - state.last) / 1000 : 0.016);
     state.last = ts;
     update(dt);
-    const t0 = performance.now();
     render();
-    // Adaptif: kalau perangkat lambat, turunkan resolusi sedikit; kalau lancar, naikkan lagi sampai tajam penuh
-    const ms = performance.now() - t0;
-    if (ms > 24) { state.slow++; state.fast = 0; } else if (ms < 10) { state.fast++; state.slow = 0; } else { state.slow = 0; state.fast = 0; }
-    if (state.slow > 60 && state.q > 0.85) { state.q = Math.max(0.85, state.q - 0.15); state.slow = 0; resize(); }
-    else if (state.fast > 240 && state.q < 1) { state.q = Math.min(1, state.q + 0.15); state.fast = 0; resize(); }
+    // Adaptif berdasarkan jeda antar-frame SEBENARNYA (bukan waktu JS), karena di Android beban gambar ada di GPU/raster.
+    const gap = state.lastTs2 ? ts - state.lastTs2 : 16.7; state.lastTs2 = ts;
+    if (gap < 250 && state.mode === 'auto') {
+      state.ema = state.ema ? state.ema * 0.92 + gap * 0.08 : gap;
+      state.evalN++;
+      if (state.evalN >= 45) {
+        state.evalN = 0;
+        if (state.ema > 30 && state.lv < 3) {   // di bawah ~33 fps -> turunkan satu tingkat
+          if (performance.now() - state.lastUp < 20000 && state.lv > 0) state.minLv = state.lv;   // baru dinaikkan lalu lag lagi: kunci di tingkat itu
+          state.lv++; state.ema = 0; state.fastN = 0; resize();
+        } else if (state.ema < 19 && state.lv > state.minLv) {   // sangat lancar lama -> coba naikkan lagi
+          if (++state.fastN >= 8) { state.lv--; state.lastUp = performance.now(); state.ema = 0; state.fastN = 0; resize(); }
+        } else state.fastN = 0;
+      }
+    }
     state.raf = requestAnimationFrame(frame);
   }
   state.raf = requestAnimationFrame(frame);
@@ -1979,7 +2001,7 @@ export function createOffice(canvas) {
   let zoomNotifyRaf = 0;
   const notifyZoom = () => {
     if (!state.onZoom || zoomNotifyRaf) return;
-    zoomNotifyRaf = requestAnimationFrame(() => { zoomNotifyRaf = 0; if (state.onZoom && !state.dead) state.onZoom(Math.round(state.zoom * 100) / 100); });
+    zoomNotifyRaf = setTimeout(() => { zoomNotifyRaf = 0; if (state.onZoom && !state.dead) state.onZoom(Math.round(state.zoom * 100) / 100); }, 150);   // jarang-jarang: React tidak ikut membebani saat cubit
   };
   // Titik tengah dua jari, relatif terhadap kanvas
   const pinchInfo = () => {
@@ -2085,7 +2107,7 @@ export function createOffice(canvas) {
     canvas.removeEventListener('gesturestart', noGesture);
     canvas.removeEventListener('gesturechange', noGesture);
     window.removeEventListener('blur', blur);
-    if (zoomNotifyRaf) cancelAnimationFrame(zoomNotifyRaf);
+    if (zoomNotifyRaf) clearTimeout(zoomNotifyRaf);
   };
   return api;
 }

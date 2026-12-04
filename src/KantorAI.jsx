@@ -32,6 +32,10 @@ const loadOff = (day) => {
 };
 const saveOff = (day, keys) => { try { localStorage.setItem(OFF_LS, JSON.stringify({ d: day, keys })); } catch (_) { /* abaikan */ } };
 
+const Q_LS = 'gc_kantor_q_v1';
+const Q_MODES = [['auto', 'Auto'], ['lite', 'Hemat'], ['hd', 'HD']];
+const loadQ = () => { try { const v = localStorage.getItem(Q_LS); return Q_MODES.some((m) => m[0] === v) ? v : 'auto'; } catch (_) { return 'auto'; } };
+
 const newToken = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 't' + Date.now() + Math.random().toString(36).slice(2, 10);
 const fnUrl = () => {
@@ -93,16 +97,74 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
   const stats = todayStats(transactions, expenses, todayStr);
   const savTotal = (savings || []).reduce((acc, x) => acc + (Number(x.amount) || 0), 0);
   const savPct = Math.min(100, (savTotal / 10000000) * 100);
+  const [quality, setQuality] = useState(loadQ);
+  const qualityInit = useRef(quality);
+  const cycleQuality = () => {
+    const i = Q_MODES.findIndex((m) => m[0] === quality);
+    const next = Q_MODES[(i + 1) % Q_MODES.length][0];
+    setQuality(next);
+    try { localStorage.setItem(Q_LS, next); } catch (_) { /* abaikan */ }
+    if (officeRef.current && officeRef.current.setQuality) officeRef.current.setQuality(next);
+    showToast(next === 'lite' ? 'Mode Hemat: paling lancar untuk HP biasa.' : next === 'hd' ? 'Mode HD: paling tajam (butuh HP kencang).' : 'Mode Auto: menyesuaikan sendiri.');
+  };
+  // Status OFF kapster dibagikan lewat Supabase (tabel kapster_off) supaya semua perangkat melihat hal yang sama.
+  // localStorage hanya cadangan tampilan awal / saat tabel belum ada atau sedang offline.
   const [offKeys, setOffKeys] = useState(() => loadOff(todayStr));
   const offInit = useRef(offKeys);
-  const toggleOff = (key) => {
-    const mine = (me || '').toLowerCase() === key;
-    if (!(isOwner || mine)) { showToast('Hanya Owner atau kapster yang bersangkutan yang bisa mengatur Off.'); return; }
-    const next = offKeys.includes(key) ? offKeys.filter((k) => k !== key) : [...offKeys, key];
+  const appliedOff = useRef(new Set(offKeys));
+  const applyOff = (next) => {
+    const dir = directorRef.current;
+    BARBERS.forEach(({ key }) => {
+      const want = next.includes(key);
+      if (want !== appliedOff.current.has(key)) {
+        if (dir) dir.setBarberOff(key, want);
+        if (want) appliedOff.current.add(key); else appliedOff.current.delete(key);
+      }
+    });
     setOffKeys(next);
     saveOff(todayStr, next);
-    if (directorRef.current) directorRef.current.setBarberOff(key, next.includes(key));
   };
+  const toggleOff = async (key) => {
+    const mine = (me || '').toLowerCase() === key;
+    if (!(isOwner || mine)) { showToast('Hanya Owner atau kapster yang bersangkutan yang bisa mengatur Off.'); return; }
+    const goOff = !offKeys.includes(key);
+    const next = goOff ? [...offKeys, key] : offKeys.filter((k) => k !== key);
+    applyOff(next);   // langsung terlihat di perangkat ini
+    try {
+      const { error } = await supabase.from('kapster_off').upsert(
+        [{ day: todayStr, barber: key, is_off: goOff, updated_by: (me || role || '').toString().slice(0, 40), updated_at: new Date().toISOString() }],
+        { onConflict: 'day,barber' }
+      );
+      if (error) throw error;
+    } catch (e) {
+      showToast('Off tersimpan di perangkat ini saja (tabel kapster_off belum siap), perangkat lain belum ikut.');
+    }
+  };
+  // ambil status hari ini + dengarkan perubahan dari perangkat lain
+  useEffect(() => {
+    let dead = false;
+    const refresh = async () => {
+      try {
+        const { data, error } = await supabase.from('kapster_off').select('barber,is_off').eq('day', todayStr);
+        if (error || dead || !Array.isArray(data)) return;
+        applyOff(data.filter((r) => r.is_off && (r.barber === 'molan' || r.barber === 'allfin')).map((r) => r.barber));
+      } catch (_) { /* tabel belum ada: pakai cadangan lokal */ }
+    };
+    refresh();
+    let ch = null;
+    try {
+      ch = supabase.channel('public:kapster_off')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'kapster_off' }, (payload) => {
+          const row = payload.new && payload.new.day ? payload.new : payload.old;
+          if (row && row.day && row.day !== todayStr) return;
+          refresh();
+        })
+        .subscribe();
+    } catch (_) { /* abaikan */ }
+    const onVis = () => { if (document.visibilityState === 'visible') refresh(); };   // HP baru dibuka kembali: sinkron ulang
+    document.addEventListener('visibilitychange', onVis);
+    return () => { dead = true; document.removeEventListener('visibilitychange', onVis); if (ch) { try { supabase.removeChannel(ch); } catch (_) { /* abaikan */ } } };
+  }, [todayStr]); // eslint-disable-line
   const [schedMode, setSchedMode] = useState('auto');
   const [schedLabel, setSchedLabel] = useState(() => getScheduleStatus('auto').label);
   useEffect(() => {
@@ -122,6 +184,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
   useEffect(() => {
     const office = createOffice(canvasRef.current);
     officeRef.current = office;
+    if (office.setQuality && qualityInit.current !== 'auto') office.setQuality(qualityInit.current);
     const dir = createDirector(office, () => dataRef.current, (t) => setFeed((f) => [t, ...f].slice(0, 3)));
     directorRef.current = dir;
     offInit.current.forEach((k) => dir.setBarberOff(k, true));   // kapster yang sudah di-OFF hari ini langsung tidur
@@ -275,6 +338,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
           </p>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
+          <button onClick={cycleQuality} aria-label="Kualitas grafik" className="h-8 px-2 rounded-lg bg-black border border-neutral-700 text-[10px] font-bold text-neutral-300">{(Q_MODES.find((m) => m[0] === quality) || Q_MODES[0])[1]}</button>
           <button onClick={() => cycleZoom(-1)} disabled={zoom <= 1} aria-label="Perkecil" className="w-8 h-8 rounded-lg bg-black border border-neutral-700 text-neutral-300 flex items-center justify-center disabled:opacity-40"><ZoomOut size={16} /></button>
           <button onClick={() => cycleZoom(1)} disabled={zoom >= 2.5} aria-label="Perbesar" className="w-8 h-8 rounded-lg bg-black border border-neutral-700 text-neutral-300 flex items-center justify-center disabled:opacity-40"><ZoomIn size={16} /></button>
           <button onClick={onClose} aria-label="Tutup kantor" className="w-8 h-8 rounded-lg bg-black border border-neutral-700 text-neutral-300 flex items-center justify-center"><X size={18} /></button>
