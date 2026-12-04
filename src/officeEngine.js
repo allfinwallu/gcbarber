@@ -12,6 +12,75 @@
 // - Perbaikan tinggi Z pijakan kursi barber, tanaman, rak mushola, jadwal sholat, dan posisi kulkas.
 
 import { FACES } from './officeFaces.js';
+import { SPRITES, SPRITE_META } from './officeSprites.js';
+
+// Spritesheet karakter 2D (grid 4x4: baris 0=idle, 1=walk, 2=work, 3=barber)
+// Otomatis dipakai untuk Molan, Allfin, Rina, dan Sari.
+const spriteImgs = {};
+const spriteImg = (key) => {
+  if (!key || !SPRITES[key] || typeof Image === 'undefined') return null;
+  let im = spriteImgs[key];
+  if (!im) { im = new Image(); im.src = SPRITES[key]; spriteImgs[key] = im; }
+  return im.complete && im.naturalWidth ? im : null;
+};
+
+function drawSpriteActor(a, t, bx, by, k, sh) {
+  const img = spriteImg(a.key);
+  if (!img) return false;
+  const meta = SPRITE_META[a.key] || { cols: 4, rows: 4, frames: {} };
+  let row = 0;
+  let stateName = 'idle';
+  let fps = 4;
+  if (a.act === 'walk') {
+    row = 1; stateName = 'walk'; fps = 8;
+  } else if (a.act === 'cut' && meta.barber !== false && meta.rows >= 4) {
+    row = 3; stateName = 'barber'; fps = 6;
+  } else if (a.act === 'type' || a.act === 'game' || a.act === 'eat') {
+    row = 0; stateName = 'idle'; fps = 4; // Pakai pose idle agar tidak dobel meja dengan meja 3D kantor
+  }
+  const maxF = (meta.frames && meta.frames[stateName]) || meta.cols;
+  const col = Math.floor((t * fps + a.phase) % maxF);
+  const fw = img.naturalWidth / meta.cols;
+  const fh = img.naturalHeight / meta.rows;
+  const drawH = k * 2.18;
+  const drawW = drawH * (fw / fh);
+  const sitOff = a.sitting ? k * 0.24 : 0;
+
+  G.save();
+  G.translate(bx, by + sitOff);
+  if (sh < 0) G.scale(-1, 1);
+  G.imageSmoothingEnabled = true;
+  G.imageSmoothingQuality = 'high';
+  G.drawImage(img, col * fw, row * fh, fw, fh, -drawW / 2, -drawH + k * 0.1, drawW, drawH);
+  G.restore();
+
+  // Tampilkan item yang dibawa saat karakter sedang melapor (voucher / uang / nota)
+  if (a.act === 'hold') {
+    const wob = Math.sin(t * 6) * k * 0.03;
+    const ix = bx + sh * k * 0.48;
+    const iy = by - k * 1.15 + wob;
+    G.save();
+    G.lineWidth = Math.max(1, k * 0.025);
+    G.strokeStyle = 'rgba(24,12,6,0.75)';
+    if (a.holdItem === 'voucher') {
+      rrect(ix - k * 0.18, iy - k * 0.12, k * 0.36, k * 0.24, k * 0.04);
+      G.fillStyle = '#38bdf8'; G.fill(); G.stroke();
+      G.fillStyle = '#fbbf24'; G.fillRect(ix - k * 0.1, iy - k * 0.02, k * 0.2, k * 0.05);
+    } else if (a.holdItem === 'money') {
+      rrect(ix - k * 0.17, iy - k * 0.1, k * 0.34, k * 0.2, k * 0.03);
+      G.fillStyle = '#22c55e'; G.fill(); G.stroke();
+      G.beginPath(); G.arc(ix, iy, k * 0.05, 0, 7); G.fillStyle = '#fbbf24'; G.fill();
+    } else {
+      rrect(ix - k * 0.12, iy - k * 0.17, k * 0.24, k * 0.34, k * 0.02);
+      G.fillStyle = '#f8fafc'; G.fill(); G.stroke();
+      G.fillStyle = '#94a3b8';
+      G.fillRect(ix - k * 0.08, iy - k * 0.09, k * 0.16, k * 0.03);
+      G.fillRect(ix - k * 0.08, iy - k * 0.01, k * 0.16, k * 0.03);
+    }
+    G.restore();
+  }
+  return true;
+}
 
 // Foto wajah karikatur (Molan, Allfin, Rina): digambar tajam di atas kanvas pixel
 const faceImgs = {};
@@ -542,6 +611,8 @@ function drawActor(a, t) {
   }
 
   // ===================== POSE BIASA =====================
+  // Jika karakter punya spritesheet (Molan, Allfin, Rina, Sari), gambar langsung dari spritesheet 2D
+  if (!a.cape && drawSpriteActor(a, t, bx, by, k, sh)) return;
   const walking = a.act === 'walk';
   const sw = walking ? Math.sin(a.phase) : 0;
   const sit = a.sitting;
