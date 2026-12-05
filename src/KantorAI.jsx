@@ -137,7 +137,9 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
       );
       if (error) throw error;
     } catch (e) {
-      showToast('Off tersimpan di perangkat ini saja (tabel kapster_off belum siap), perangkat lain belum ikut.');
+      console.error('kapster_off upsert gagal:', e);
+      const why = (e && (e.message || e.details || e.hint || e.code)) ? String(e.message || e.details || e.hint || e.code).slice(0, 140) : 'tidak diketahui';
+      showToast('Off tersimpan di perangkat ini saja, perangkat lain belum ikut. Penyebab: ' + why);
     }
   };
   // ambil status hari ini + dengarkan perubahan dari perangkat lain
