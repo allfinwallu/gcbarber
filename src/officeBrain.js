@@ -1,5 +1,5 @@
 // Otak data Kantor AI: menjawab pertanyaan Rina (penghasilan & bagi hasil kapster)
-// dan Pak Budi (detail pengeluaran) langsung dari data aplikasi, tanpa menulis apa pun ke database.
+// dan Pak Budi (detail pengeluaran + hitungan tabungan masuk/keluar) langsung dari data aplikasi, tanpa menulis apa pun ke database.
 
 export const rp = (n) => 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID');
 
@@ -172,6 +172,8 @@ export function budiAnswer(text, ctx) {
   if (ctx.role !== 'owner') return { ok: false, text: 'Maaf, data pembukuan dan pengeluaran khusus Owner.' };
   const low = String(text || '').toLowerCase();
   if (RECORDLIKE.test(low) || /\b(catat|tambah|input|simpan)\b/.test(low)) return null;
+  // Pertanyaan tentang tabungan (setoran / pengambilan / saldo / target) dijawab Pak Budi dari data tabungan.
+  if (/(tabung|nabung|celengan)/.test(low)) return tabunganAnswer(text, ctx);
   const wantsExp = /\b(pengeluaran|biaya|keluar|belanja|alasan|voucher|detail|rincian|rekap|laporan|kas)\b/.test(low);
   if (!wantsExp) return null;
   const per = parsePeriod(low, ctx.today);
@@ -202,6 +204,79 @@ export function budiAnswer(text, ctx) {
     if (ex.length > MAX) lines.push(`… dan ${ex.length - MAX} catatan lain (lihat tab Kas untuk lengkapnya).`);
   }
   if (!per) lines.push('', 'Mau periode lain? Contoh: "pengeluaran bulan ini" atau "1 sampai 4 desember".');
+  return { ok: true, text: lines.join('\n') };
+}
+
+// ===== TABUNGAN (dijawab Pak Budi) =====
+// Data savings: amount > 0 = setoran (pendapatan tabungan), amount < 0 = pengambilan (pengeluaran tabungan).
+// saver_name: nama penabung (kosong = Umum); untuk pengambilan berbentuk "Diambil: alasan".
+const TABUNG_TARGET = 10000000;            // sama dengan target di aplikasi
+const TABUNG_DEADLINE = '2027-02-28';      // menabung sampai tanggal ini, TIDAK setiap hari Senin
+const utcMs = (str) => { const [y, m, d] = str.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+const countDaysNoMonday = (from, to) => {
+  let total = 0, mondays = 0;
+  for (let t = utcMs(from); t <= utcMs(to); t += 86400000) { total++; if (new Date(t).getUTCDay() === 1) mondays++; }
+  return { total: Math.max(total, 0), mondays, nonMonday: Math.max(total - mondays, 0) };
+};
+const savWho = (x) => {
+  const n = String(x.saver_name || '').trim();
+  if (Number(x.amount) < 0) return n.replace(/^diambil:?\s*/i, '').trim() || '(tanpa alasan)';
+  return n ? n.toUpperCase() : 'Umum';
+};
+
+export function tabunganAnswer(text, ctx) {
+  const low = String(text || '').toLowerCase();
+  const all = (ctx.savings || []).filter((x) => x && x.date != null && Number.isFinite(Number(x.amount)));
+  const per = parsePeriod(low, ctx.today);
+  const range = per || { start: '0000-01-01', end: '9999-12-31', label: 'Semua data' };
+  const rows = all.filter((x) => inRange(x.date, range)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const dep = rows.filter((x) => Number(x.amount) > 0), wd = rows.filter((x) => Number(x.amount) < 0);
+  const inSum = sum(dep), outSum = Math.abs(sum(wd));
+  const wantWd = /(pengeluaran|keluar|diambil|pengambilan|ambil|tarik|dipakai)/.test(low);
+  const wantDep = /(pendapatan|pemasukan|masuk|setor|setoran|nabung|menabung|terkumpul)/.test(low);
+  const onlyWd = wantWd && !wantDep, onlyDep = wantDep && !wantWd;
+
+  // saldo & target (selalu dari semua data, tidak terpengaruh periode)
+  const saldo = sum(all), totalIn = sum(all.filter((x) => Number(x.amount) > 0)), totalOut = Math.abs(sum(all.filter((x) => Number(x.amount) < 0)));
+  const sisa = Math.max(TABUNG_TARGET - saldo, 0), prog = Math.min((saldo / TABUNG_TARGET) * 100, 100);
+
+  const lines = [`🏦 Tabungan Ruko • ${range.label}`, ''];
+  lines.push(`📥 Pendapatan tabungan (setoran): ${rp(inSum)} (${dep.length}x)`);
+  lines.push(`📤 Pengeluaran tabungan (pengambilan): ${rp(outSum)} (${wd.length}x)`);
+  lines.push(`🧮 Selisih periode (setoran − pengambilan): ${rp(inSum - outSum)}`);
+
+  if (!rows.length) lines.push('', 'Belum ada catatan tabungan di periode ini.');
+
+  if (!onlyWd && dep.length) {
+    const who = {};
+    dep.forEach((x) => { const n = savWho(x); who[n] = (who[n] || 0) + Number(x.amount); });
+    lines.push('', 'Setoran per penabung: ' + Object.entries(who).sort((a, b) => b[1] - a[1]).map(([n, v]) => `${n} ${rp(v)}`).join(', '));
+    const days = {};
+    dep.forEach((x) => { const d = String(x.date).slice(0, 10); days[d] = (days[d] || 0) + Number(x.amount); });
+    const dk = Object.keys(days).sort();
+    if (dk.length > 1 || range.start !== range.end) {
+      lines.push('Setoran per tanggal:');
+      dk.slice(0, 31).forEach((d) => lines.push(`  ${fmtTgl(d, false)}: ${rp(days[d])}`));
+      if (dk.length > 31) lines.push(`  … dan ${dk.length - 31} tanggal lain`);
+      if (dk.length > 1) lines.push(`  Rata-rata per hari menabung: ${rp(inSum / dk.length)} (${dk.length} hari)`);
+    }
+  }
+  if (!onlyDep && wd.length) {
+    lines.push('', 'Rincian pengambilan (tanggal • alasan • jumlah):');
+    wd.slice(0, 40).forEach((x, i) => lines.push(`${i + 1}. ${fmtTgl(String(x.date).slice(0, 10), false)} • ${savWho(x)} • ${rp(Math.abs(Number(x.amount)))}`));
+    if (wd.length > 40) lines.push(`… dan ${wd.length - 40} catatan lain.`);
+  }
+
+  lines.push('', '— Posisi tabungan saat ini (semua data) —');
+  lines.push(`Total setoran ${rp(totalIn)} − total diambil ${rp(totalOut)} = terkumpul ${rp(saldo)}`);
+  lines.push(`Target ${rp(TABUNG_TARGET)}: ${prog.toFixed(1)}% tercapai, sisa ${rp(sisa)}`);
+  if (ctx.today && ctx.today <= TABUNG_DEADLINE) {
+    const cd = countDaysNoMonday(ctx.today, TABUNG_DEADLINE);
+    const left = Math.max(cd.nonMonday, 1);
+    const perDay = Math.ceil(sisa / left);
+    lines.push(`Sisa ${cd.nonMonday} hari menabung sampai ${fmtTgl(TABUNG_DEADLINE)} (Senin libur ${cd.mondays}x) → perlu ±${rp(perDay)}/hari atau ±${rp(perDay * 6)}/minggu.`);
+  }
+  if (!per) lines.push('', 'Mau periode tertentu? Contoh: "tabungan bulan ini" atau "pengambilan tabungan 1 sampai 4 desember".');
   return { ok: true, text: lines.join('\n') };
 }
 

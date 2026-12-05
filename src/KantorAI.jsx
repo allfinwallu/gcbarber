@@ -7,15 +7,15 @@ import { localAnswer, todayStats, rp } from './officeBrain';
 
 // Kantor AI GC Barber — kantor 3D isometrik yang hidup.
 // - Kapster asli menginput di aplikasi → Molan/Allfin (AI) memotong pelanggan → lapor Rina → Rina lapor Pak Budi → papan laporan.
-// - Rina: penghasilan & bagi hasil kapster per periode. Pak Budi: detail pengeluaran (alasan, jumlah, siapa).
+// - Rina: penghasilan & bagi hasil kapster per periode. Pak Budi: detail pengeluaran (alasan, jumlah, siapa) + hitungan tabungan (setoran, pengambilan, saldo, target).
 // - Pertanyaan yang tidak dikenali (mis. catat transaksi) tetap lewat Edge Function kantor-ai + tahap Konfirmasi.
 // - Kapster hanya bisa chat dengan Rina. Owner bisa semua.
 
 const AGENTS = [
   { key: 'rina', label: 'Rina', role: 'Kasir', hint: 'Contoh: penghasilan molan tanggal 1 sampai 4 desember',
     quick: ['Penghasilan hari ini', 'Bagi hasil minggu ini', 'Penghasilan bulan ini'] },
-  { key: 'budi', label: 'Pak Budi', role: 'Akuntan', hint: 'Contoh: detail pengeluaran bulan ini',
-    quick: ['Detail pengeluaran hari ini', 'Pengeluaran bulan ini', 'Rekap minggu ini'] },
+  { key: 'budi', label: 'Pak Budi', role: 'Akuntan', hint: 'Contoh: detail pengeluaran bulan ini / tabungan bulan ini',
+    quick: ['Detail pengeluaran hari ini', 'Pengeluaran bulan ini', 'Rekap minggu ini', 'Tabungan bulan ini', 'Pengambilan tabungan', 'Saldo tabungan'] },
   { key: 'bima', label: 'Bima', role: 'Admin', hint: 'Contoh: siapa saja yang sudah dicukur hari ini', quick: ['Siapa saja yang dicukur hari ini'] },
   { key: 'sari', label: 'Sari', role: 'Layanan', hint: 'Contoh: daftar harga layanan', quick: ['Daftar harga layanan'] },
 ];
@@ -271,7 +271,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
     if (dir) dir.ask(ag, () => checkedRes()); else checkedRes();
     try {
       const d = dataRef.current;
-      const local = localAnswer(ag, t, { transactions: d.transactions, expenses: d.expenses, employees: d.employees, today: d.today, role: d.role, me: d.me, canView: d.canView });
+      const local = localAnswer(ag, t, { transactions: d.transactions, expenses: d.expenses, savings: d.savings, employees: d.employees, today: d.today, role: d.role, me: d.me, canView: d.canView });
       if (local) {
         await checked;
         addMsg(ag, 'ai', local.text, local.ok !== false);
