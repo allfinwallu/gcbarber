@@ -16,6 +16,7 @@ import { FACES } from './officeFaces.js';
 import { SPRITES, SPRITE_META } from './officeSprites.js';
 import { SIT_SPRITES, SIT_META } from './officeSitSprites.js';
 import { SLEEP_SPRITES, SLEEP_META } from './officeSleepSprites.js';
+import { CHAIR_SPRITES, CHAIR_META } from './officeChairSprites.js';
 
 // Spritesheet karakter 2D (grid 4x4: baris 0=idle, 1=walk, 2=work, 3=barber)
 // Otomatis dipakai untuk Molan, Allfin, Rina, Sari, Pak Budi, dan Bima.
@@ -149,6 +150,34 @@ function drawSitPose(a, t, bx, by, k, sh) {
     }
     G.restore();
   }
+  G.restore();
+  return true;
+}
+
+// Pose DUDUK DI KURSI (meja makan, meja kerja, sofa barber, dst. — semua kursi kecuali tempat game).
+// Spritesheet 4x3: pilih frame sesuai aktivitas (makan -> menyendok, mengetik -> pegang perangkat, bicara -> gestur, diam -> santai).
+function drawChairPose(a, t, bx, by, k, sh) {
+  const img = poseImg('chair', CHAIR_SPRITES, a.key);
+  if (!img) return false;
+  const m = CHAIR_META[a.key] || { cols: 4, rows: 3, fw: 181, fh: 300, px: 0.52, seat: 0.62, scale: 1 };
+  const ph = (t + a.phase * 1.7) ;
+  let f;
+  if (a.bubble) f = Math.floor(ph * 3) % 2 ? 9 : 8;                         // sedang bicara
+  else if (a.act === 'eat') f = [1, 6, 6, 6, 1, 0][Math.floor(ph * 0.9) % 6]; // menyendok, sesekali jeda
+  else if (a.act === 'type') f = [2, 2, 2, 2, 2, 4, 2, 2, 2, 7][Math.floor(ph * 0.5) % 10]; // kerja: pegang perangkat, kadang condong / berpikir
+  else f = [0, 0, 1, 0, 9, 0, 1, 0, 7, 1][Math.floor(ph * 0.35) % 10];       // santai
+  const col = f % m.cols, row = Math.floor(f / m.cols);
+  const drawH = k * 1.8 * (m.scale || 1);
+  const drawW = drawH * (m.fw / m.fh);
+  const seatY = by - k * ZK * 0.5;                    // tinggi dudukan kursi
+  const top = seatY - drawH * m.seat;
+  const breathe = Math.sin(t * 2 + a.phase) * k * 0.006;
+  G.save();
+  G.translate(bx, 0);
+  if (sh < 0) G.scale(-1, 1);
+  G.imageSmoothingEnabled = true;
+  G.imageSmoothingQuality = 'high';
+  G.drawImage(img, col * m.fw, row * m.fh, m.fw, m.fh, -drawW * m.px, top + breathe, drawW, drawH);
   G.restore();
   return true;
 }
@@ -707,6 +736,7 @@ function drawActor(a, t) {
   // ===================== POSE BIASA =====================
   // Jika karakter punya spritesheet (Molan, Allfin, Rina, Sari, Budi, Bima), gambar langsung dari spritesheet 2D
   if (a.act === 'game' && a.sitting && !a.cape && drawSitPose(a, t, bx, by, k, sh)) return;
+  if (a.sitting && a.act !== 'game' && (a.act === 'idle' || a.act === 'type' || a.act === 'eat') && !a.cape && drawChairPose(a, t, bx, by, k, sh)) return;
   if (!a.cape && drawSpriteActor(a, t, bx, by, k, sh)) return;
   const walking = a.act === 'walk';
   const sw = walking ? Math.sin(a.phase) : 0;
