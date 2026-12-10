@@ -1,0 +1,18 @@
+# Update: Perbandingan Periode, Rentang Cepat, Grafik Tren, PDF
+
+## File yang berubah / baru (upload ke GitHub, ganti yang lama)
+- `src/App.jsx` (diubah)
+- `src/laporanUtil.js` (BARU)
+- `src/laporanPdf.js` (BARU)
+- `package.json` (ditambah paket `pdf-lib`)
+
+Tidak ada perubahan database / SQL. Setelah upload, jalankan lagi **Build APK Android** di GitHub Actions (otomatis memasang `pdf-lib`).
+
+## Yang bertambah (menu lama tidak ada yang dihapus)
+1. **Rentang cepat**: tombol Hari ini, Kemarin, 7 hari, 14 hari, 30 hari, Bulan ini, Bulan lalu, 3 bulan, Tahun ini. Muncul di bawah tombol Harian/Mingguan/Bulanan/Atur pada Transaksi, Kas, Gaji, Rekap, dan Export. Sekali ketuk langsung mengisi "Atur". Tombol Harian/Mingguan/Bulanan/Atur tetap ada.
+2. **Perbandingan periode** (tab Rekap): omset, pengeluaran, pendapatan bersih, dan jumlah transaksi dibanding periode sebelumnya, lengkap dengan selisih dan persen, plus tabel omset per kapster.
+   - Harian = hari sebelumnya, Mingguan = 7 hari sebelumnya, Bulanan = bulan sebelumnya, Atur = rentang sama panjang tepat sebelumnya.
+3. **Grafik tren** (tab Rekap): batang omset, garis pengeluaran, garis putus-putus omset periode sebelumnya. Rentang pendek per hari, panjang per minggu, sangat panjang per 30 hari. Untuk Harian, grafik menampilkan 7 hari berakhir di tanggal itu. Grafik 7 hari yang lama tetap ada.
+4. **PDF rapi**: tombol **Unduh PDF** di samping Excel dan WhatsApp. Isinya kop + logo, ringkasan, perbandingan periode, grafik tren, Tunai/QRIS, pengeluaran per kelompok, performa kapster, layanan terlaris, voucher, nomor halaman.
+
+Kartu perbandingan dan grafik mengikuti tombol periode di kartu "Rekap Tunai & QRIS". PDF mengikuti tombol periode di kartu "Export Laporan".
