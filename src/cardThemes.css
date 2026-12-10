@@ -1,0 +1,42 @@
+/* ===== TEMA KARTU (tata letak kartu) =====
+   Dipilih di menu Tema > "Tata Letak Kartu". Tersimpan per perangkat, dipasang lewat html[data-card="..."].
+   Kelas .gcs-* dipakai untuk pratinjau di jendela pemilih. Tema warna tetap berlaku (memakai --c-gold, --c-card, dst).
+   Kartu yang disasar: kartu utama (bg-card + rounded-2xl). Header, menu bawah, dan jendela melayang tidak ikut. */
+.gcs-base { border: 1px solid rgb(var(--c-line)); background: rgb(var(--c-card)); border-radius: 16px; padding: 10px; }
+
+/* 1. Bingkai Emas: garis ganda emas + hiasan di sudut */
+:is(.gcs-emas, html[data-card="emas"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky)) { position: relative; border-color: rgb(var(--c-gold) / .75); box-shadow: inset 0 0 0 3px rgb(var(--c-card)), inset 0 0 0 4px rgb(var(--c-gold) / .5), 0 8px 24px rgb(0 0 0 / .45); }
+:is(.gcs-emas, html[data-card="emas"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky))::before { content: "✦"; position: absolute; top: 7px; left: 9px; font-size: 9px; line-height: 1; color: rgb(var(--c-gold)); pointer-events: none; }
+:is(.gcs-emas, html[data-card="emas"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky))::after { content: "✦"; position: absolute; right: 9px; bottom: 7px; font-size: 9px; line-height: 1; color: rgb(var(--c-gold)); pointer-events: none; }
+
+/* 2. Tiang Barber: garis merah-putih-biru di sisi kiri kartu */
+:is(.gcs-tiang, html[data-card="tiang"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky)) { position: relative; padding-left: calc(1.25rem + 6px); }
+:is(.gcs-tiang, html[data-card="tiang"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky))::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; border-radius: 16px 0 0 16px; pointer-events: none;
+  background: repeating-linear-gradient(135deg, #e11d48 0 6px, #f5f5f5 6px 12px, #2563eb 12px 18px, #f5f5f5 18px 24px); }
+
+/* 3. Garis Gunting: garis putus-putus emas dengan gunting di tepi kartu */
+:is(.gcs-gunting, html[data-card="gunting"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky)) { position: relative; border-style: dashed; border-width: 1.5px; border-color: rgb(var(--c-gold) / .85); }
+:is(.gcs-gunting, html[data-card="gunting"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky))::before { content: "✂"; position: absolute; top: -10px; left: 16px; padding: 0 3px; font-size: 15px; line-height: 1; color: rgb(var(--c-gold)); pointer-events: none; }
+
+/* 4. Karakter di Garis: karakter berdiri di garis atas kartu (bergantian: Allfin, Molan, Bima, Budi, Rina, Sari) */
+:is(.gcs-karakter, html[data-card="karakter"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky, [class~="overflow-hidden"])) { position: relative; border-top: 2px solid rgb(var(--c-gold)); }
+:is(.gcs-karakter, html[data-card="karakter"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky, [class~="overflow-hidden"]))::before { content: ""; position: absolute; right: 16px; top: -41px; width: 32px; height: 42px; z-index: 2; pointer-events: none;
+  background: url("./cardChars/allfin.png") center bottom / contain no-repeat; }
+:is(.gcs-karakter, html[data-card="karakter"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky, [class~="overflow-hidden"])):nth-child(6n+2)::before { background-image: url("./cardChars/molan.png"); }
+:is(.gcs-karakter, html[data-card="karakter"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky, [class~="overflow-hidden"])):nth-child(6n+3)::before { background-image: url("./cardChars/bima.png"); }
+:is(.gcs-karakter, html[data-card="karakter"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky, [class~="overflow-hidden"])):nth-child(6n+4)::before { background-image: url("./cardChars/budi.png"); }
+:is(.gcs-karakter, html[data-card="karakter"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky, [class~="overflow-hidden"])):nth-child(6n+5)::before { background-image: url("./cardChars/rina.png"); }
+:is(.gcs-karakter, html[data-card="karakter"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky, [class~="overflow-hidden"])):nth-child(6n+6)::before { background-image: url("./cardChars/sari.png"); }
+.gcs-karakter { margin-top: 42px; }
+
+/* 5. Karakter Sudut: karakter samar di pojok kanan bawah (di belakang tulisan) */
+:is(.gcs-sudut, html[data-card="sudut"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky)) { background-repeat: no-repeat; background-position: right 8px bottom 3px; background-size: auto 62px; background-image: url("./cardChars/allfin-ghost.png"); }
+:is(.gcs-sudut, html[data-card="sudut"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky)):nth-child(6n+2) { background-image: url("./cardChars/molan-ghost.png"); }
+:is(.gcs-sudut, html[data-card="sudut"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky)):nth-child(6n+3) { background-image: url("./cardChars/bima-ghost.png"); }
+:is(.gcs-sudut, html[data-card="sudut"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky)):nth-child(6n+4) { background-image: url("./cardChars/budi-ghost.png"); }
+:is(.gcs-sudut, html[data-card="sudut"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky)):nth-child(6n+5) { background-image: url("./cardChars/rina-ghost.png"); }
+:is(.gcs-sudut, html[data-card="sudut"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky)):nth-child(6n+6) { background-image: url("./cardChars/sari-ghost.png"); }
+
+/* 6. Struk Kasir: huruf mesin kasir, garis putus-putus atas-bawah, sudut tajam */
+:is(.gcs-struk, html[data-card="struk"] [class~="bg-card"][class~="rounded-2xl"]:not(.fixed, .absolute, .sticky)) { font-family: ui-monospace, "SF Mono", "Roboto Mono", Menlo, Consolas, monospace; border-radius: 4px; border-left-color: transparent; border-right-color: transparent;
+  border-top: 2px dashed rgb(var(--c-gold) / .7); border-bottom: 2px dashed rgb(var(--c-gold) / .7); letter-spacing: -0.01em; }

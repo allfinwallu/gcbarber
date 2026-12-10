@@ -104,6 +104,47 @@ const THEMES = [
 const getTheme = (id) => THEMES.find(t => t.id === id) || THEMES[0];
 const loadThemeId = () => { try { return localStorage.getItem(THEME_KEY) || 'emas'; } catch (e) { return 'emas'; } };
 
+// ---- TEMA KARTU (tata letak kartu, per perangkat). Gaya ada di src/cardThemes.css ----
+const CARD_KEY = 'gc_card_v1';
+const CARD_STYLES = [
+  { id: 'polos', nama: 'Polos', emoji: '▭', ket: 'Tampilan asli' },
+  { id: 'emas', nama: 'Bingkai Emas', emoji: '✦', ket: 'Garis ganda emas' },
+  { id: 'tiang', nama: 'Tiang Barber', emoji: '💈', ket: 'Garis merah-putih-biru' },
+  { id: 'gunting', nama: 'Garis Gunting', emoji: '✂', ket: 'Garis putus-putus' },
+  { id: 'karakter', nama: 'Karakter di Garis', emoji: '🧍', ket: 'Tim berdiri di kartu' },
+  { id: 'sudut', nama: 'Karakter Sudut', emoji: '🧑', ket: 'Karakter samar di pojok' },
+  { id: 'struk', nama: 'Struk Kasir', emoji: '🧾', ket: 'Huruf mesin kasir' },
+];
+const loadCardId = () => { try { const v = localStorage.getItem(CARD_KEY) || 'polos'; return CARD_STYLES.some(c => c.id === v) ? v : 'polos'; } catch (e) { return 'polos'; } };
+
+function CardThemePicker({ cardId, onPick }) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      {CARD_STYLES.map(c => {
+        const on = c.id === cardId;
+        return (
+          <button key={c.id} type="button" onClick={() => onPick(c.id)} aria-pressed={on}
+            className="text-left rounded-2xl p-2 border-2 transition active:scale-95 overflow-visible"
+            style={{ background: 'rgb(var(--c-inner))', borderColor: on ? 'rgb(var(--ac-500))' : 'rgb(var(--c-line))' }}>
+            <div className={`gcs-base ${c.id === 'polos' ? '' : 'gcs-' + c.id}`} style={{ marginTop: c.id === 'karakter' ? 42 : 4, minHeight: 54 }}>
+              <div className="h-2 w-2/3 rounded" style={{ background: 'rgb(var(--ac-500))' }} />
+              <div className="h-1.5 w-1/2 rounded mt-2" style={{ background: 'rgb(var(--c-n700))' }} />
+              <div className="h-1.5 w-2/5 rounded mt-1.5" style={{ background: 'rgb(var(--c-n700))' }} />
+            </div>
+            <div className="mt-2 px-1">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-bold text-white truncate">{c.emoji} {c.nama}</span>
+                {on && <Check size={14} style={{ color: 'rgb(var(--ac-400))' }} />}
+              </div>
+              <p className="text-[10px] text-neutral-400 truncate">{c.ket}</p>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 // Pemilih tema (dipakai di tab Tema kapster dan jendela tema di header)
 function ThemePicker({ themeId, onPick }) {
   return (
@@ -378,6 +419,9 @@ export default function App() {
   const [themeId, setThemeId] = useState(loadThemeId);
   const [showTheme, setShowTheme] = useState(false);
   const theme = getTheme(themeId);
+  const [cardId, setCardId] = useState(loadCardId);
+  const pilihKartu = (id) => { setCardId(id); try { localStorage.setItem(CARD_KEY, id); } catch (e) {} };
+  useEffect(() => { document.documentElement.setAttribute('data-card', cardId); }, [cardId]);
   const pilihTema = (id) => { setThemeId(id); try { localStorage.setItem(THEME_KEY, id); } catch (e) {} };
   useEffect(() => {
     const root = document.documentElement;
@@ -2176,6 +2220,10 @@ export default function App() {
               <button onClick={() => setShowTheme(false)} className="text-neutral-400 text-xs font-bold px-2 py-1">Tutup</button>
             </div>
             <ThemePicker themeId={themeId} onPick={pilihTema} />
+            <div className="pt-2 border-t border-line space-y-3">
+              <h4 className="text-sm font-bold text-white">Tata Letak Kartu</h4>
+              <CardThemePicker cardId={cardId} onPick={pilihKartu} />
+            </div>
             <p className="text-[11px] text-neutral-500 text-center">Tema tersimpan di perangkat ini. Perangkat lain tidak ikut berubah.</p>
           </div>
         </div>
@@ -2344,6 +2392,13 @@ export default function App() {
                   <p className="text-[11px] text-neutral-400 mt-1">Pilih tampilan yang paling nyaman. Berlaku langsung, dan hanya di perangkat ini.</p>
                 </div>
                 <ThemePicker themeId={themeId} onPick={pilihTema} />
+                <div className="pt-3 border-t border-line space-y-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Tata Letak Kartu</h3>
+                    <p className="text-[11px] text-neutral-400 mt-1">Ubah bentuk kartu: bingkai, garis, atau karakter tim. Tema warna di atas tetap berlaku.</p>
+                  </div>
+                  <CardThemePicker cardId={cardId} onPick={pilihKartu} />
+                </div>
               </div>
             )}
 
