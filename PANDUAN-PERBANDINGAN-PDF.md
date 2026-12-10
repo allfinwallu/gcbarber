@@ -16,3 +16,6 @@ Tidak ada perubahan database / SQL. Setelah upload, jalankan lagi **Build APK An
 4. **PDF rapi**: tombol **Unduh PDF** di samping Excel dan WhatsApp. Isinya kop + logo, ringkasan, perbandingan periode, grafik tren, Tunai/QRIS, pengeluaran per kelompok, performa kapster, layanan terlaris, voucher, nomor halaman.
 
 Kartu perbandingan dan grafik mengikuti tombol periode di kartu "Rekap Tunai & QRIS". PDF mengikuti tombol periode di kartu "Export Laporan".
+
+## PDF di APK Android
+Di APK, tombol PDF menyimpan file lalu membuka menu bagikan HP (Simpan ke File, WhatsApp, Drive, dll). Ini memakai plugin `@capacitor/filesystem` dan `@capacitor/share` (sudah ada di `package.json`), jadi **APK harus dibuild ulang** agar plugin ikut terpasang. Update web saja tidak cukup.
