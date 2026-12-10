@@ -82,13 +82,13 @@ export default function QrisPanel({ supabase, sendOrQueue, employee, todayStr, t
 
   return (
     <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-start justify-center p-4 overflow-y-auto" onClick={onTutup}>
-    <div className="w-full max-w-md mt-16 bg-[#141414] border border-[#262626] rounded-2xl p-4 space-y-3" onClick={(e) => e.stopPropagation()}>
+    <div className="w-full max-w-md mt-16 bg-card border border-line rounded-2xl p-4 space-y-3" onClick={(e) => e.stopPropagation()}>
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-extrabold text-white">Pengaturan QRIS (GoPay Merchant)</p>
-        <button onClick={onTutup} className="px-3 py-1 rounded-lg text-[11px] font-bold bg-black border border-neutral-700 text-neutral-300">Tutup</button>
+        <button onClick={onTutup} className="px-3 py-1 rounded-lg text-[11px] font-bold bg-inner border border-neutral-700 text-neutral-300">Tutup</button>
       </div>
       <button onClick={() => { const v = !suara; setSuara(v); setSuaraAktif(v); }}
-        className={`w-full py-2 rounded-xl text-xs font-bold ${suara ? 'bg-amber-500 text-black' : 'bg-black border border-neutral-700 text-neutral-400'}`}>
+        className={`w-full py-2 rounded-xl text-xs font-bold ${suara ? 'bg-amber-500 text-black' : 'bg-inner border border-neutral-700 text-neutral-400'}`}>
         Suara QRIS: {suara ? 'ON' : 'OFF'}
       </button>
 
@@ -101,14 +101,14 @@ export default function QrisPanel({ supabase, sendOrQueue, employee, todayStr, t
       {!isNative && <p className="text-[11px] text-neutral-400">Membaca notifikasi otomatis hanya jalan di aplikasi APK. Di browser, gunakan tombol uji di bawah.</p>}
 
       <div className="grid grid-cols-2 gap-2 text-center">
-        <div className="bg-black rounded-xl p-2"><p className="text-[10px] text-neutral-400">Masuk (notifikasi)</p><p className="text-sm font-extrabold text-white">{rupiah(totalMasuk)}</p></div>
-        <div className="bg-black rounded-xl p-2"><p className="text-[10px] text-neutral-400">Tercatat di kasir</p><p className="text-sm font-extrabold text-white">{rupiah(totalKasir)}</p></div>
+        <div className="bg-inner rounded-xl p-2"><p className="text-[10px] text-neutral-400">Masuk (notifikasi)</p><p className="text-sm font-extrabold text-white">{rupiah(totalMasuk)}</p></div>
+        <div className="bg-inner rounded-xl p-2"><p className="text-[10px] text-neutral-400">Tercatat di kasir</p><p className="text-sm font-extrabold text-white">{rupiah(totalKasir)}</p></div>
       </div>
       {selisih !== 0 && <p className="text-[11px] text-amber-400">Selisih {rupiah(Math.abs(selisih))}: {selisih > 0 ? 'ada QRIS masuk yang belum dicatat di kasir.' : 'catatan kasir lebih besar dari notifikasi.'}</p>}
 
       <div className="space-y-1.5">
         {daftar.slice(0, 5).map((r) => (
-          <div key={r.id} className="flex items-center justify-between bg-black rounded-xl px-3 py-2">
+          <div key={r.id} className="flex items-center justify-between bg-inner rounded-xl px-3 py-2">
             <div><p className="text-sm font-bold text-white">{rupiah(r.amount)}</p><p className="text-[10px] text-neutral-500">{r.received_time}{r.uji ? ' • uji' : ''}</p></div>
             {!r.uji && (sudahDicatat(r)
               ? <span className="text-[11px] text-green-400 font-bold">✓ tercatat</span>
@@ -119,7 +119,7 @@ export default function QrisPanel({ supabase, sendOrQueue, employee, todayStr, t
       </div>
       <p className="text-[10px] text-neutral-500">Tombol "Catat" membuat transaksi QRIS. Kalau Anda sudah mencatatnya lewat formulir, jangan ditekan agar tidak dobel.</p>
 
-      <button onClick={uji} className="w-full py-2 bg-black border border-neutral-700 text-neutral-300 font-bold rounded-xl text-xs">Tes suara &amp; notifikasi (Rp35.000)</button>
+      <button onClick={uji} className="w-full py-2 bg-inner border border-neutral-700 text-neutral-300 font-bold rounded-xl text-xs">Tes suara &amp; notifikasi (Rp35.000)</button>
     </div>
     </div>
   );

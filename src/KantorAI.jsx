@@ -329,7 +329,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
 
   return (
     <div className="fixed inset-0 z-[80] bg-[#0b0d12] flex flex-col" role="dialog" aria-label="Kantor AI">
-      <div className="shrink-0 flex items-center justify-between px-3 py-2 border-b border-[#262626] bg-[#141414]">
+      <div className="shrink-0 flex items-center justify-between px-3 py-2 border-b border-line bg-card">
         <div className="min-w-0">
           <p className="text-sm font-black text-white flex items-center gap-2">
             Kantor GC Barber
@@ -340,10 +340,10 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
           </p>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <button onClick={cycleQuality} aria-label="Kualitas grafik" className="h-8 px-2 rounded-lg bg-black border border-neutral-700 text-[10px] font-bold text-neutral-300">{(Q_MODES.find((m) => m[0] === quality) || Q_MODES[0])[1]}</button>
-          <button onClick={() => cycleZoom(-1)} disabled={zoom <= 1} aria-label="Perkecil" className="w-8 h-8 rounded-lg bg-black border border-neutral-700 text-neutral-300 flex items-center justify-center disabled:opacity-40"><ZoomOut size={16} /></button>
-          <button onClick={() => cycleZoom(1)} disabled={zoom >= 2.5} aria-label="Perbesar" className="w-8 h-8 rounded-lg bg-black border border-neutral-700 text-neutral-300 flex items-center justify-center disabled:opacity-40"><ZoomIn size={16} /></button>
-          <button onClick={onClose} aria-label="Tutup kantor" className="w-8 h-8 rounded-lg bg-black border border-neutral-700 text-neutral-300 flex items-center justify-center"><X size={18} /></button>
+          <button onClick={cycleQuality} aria-label="Kualitas grafik" className="h-8 px-2 rounded-lg bg-inner border border-neutral-700 text-[10px] font-bold text-neutral-300">{(Q_MODES.find((m) => m[0] === quality) || Q_MODES[0])[1]}</button>
+          <button onClick={() => cycleZoom(-1)} disabled={zoom <= 1} aria-label="Perkecil" className="w-8 h-8 rounded-lg bg-inner border border-neutral-700 text-neutral-300 flex items-center justify-center disabled:opacity-40"><ZoomOut size={16} /></button>
+          <button onClick={() => cycleZoom(1)} disabled={zoom >= 2.5} aria-label="Perbesar" className="w-8 h-8 rounded-lg bg-inner border border-neutral-700 text-neutral-300 flex items-center justify-center disabled:opacity-40"><ZoomIn size={16} /></button>
+          <button onClick={onClose} aria-label="Tutup kantor" className="w-8 h-8 rounded-lg bg-inner border border-neutral-700 text-neutral-300 flex items-center justify-center"><X size={18} /></button>
         </div>
       </div>
 
@@ -368,7 +368,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
         )}
       </div>
 
-      <div className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-[#0f1117] border-t border-[#262626] overflow-x-auto">
+      <div className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-[#0f1117] border-t border-line overflow-x-auto">
         <span className="shrink-0 text-[10px] font-bold text-neutral-400 mr-1">Kapster:</span>
         {BARBERS.map((b) => {
           const off = offKeys.includes(b.key);
@@ -379,7 +379,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
               onClick={() => toggleOff(b.key)}
               aria-pressed={off}
               aria-label={`${b.label} ${off ? 'Off, ketuk untuk masuk' : 'Aktif, ketuk untuk Off'}`}
-              className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${off ? 'bg-indigo-500 text-white border-indigo-300' : 'bg-black text-emerald-300 border-emerald-700'} ${can ? '' : 'opacity-50'}`}
+              className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${off ? 'bg-indigo-500 text-white border-indigo-300' : 'bg-inner text-emerald-300 border-emerald-700'} ${can ? '' : 'opacity-50'}`}
             >
               {off ? `😴 ${b.label} OFF` : `✂️ ${b.label} Aktif`}
             </button>
@@ -387,7 +387,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
         })}
       </div>
 
-      <div className="shrink-0 flex items-center gap-1 px-3 py-1.5 bg-[#0f1117] border-t border-[#262626] overflow-x-auto">
+      <div className="shrink-0 flex items-center gap-1 px-3 py-1.5 bg-[#0f1117] border-t border-line overflow-x-auto">
         <span className="shrink-0 text-[10px] font-bold text-neutral-400 mr-1">Jadwal 3D:</span>
         {[
           ['auto', '🕒 Auto WIB'],
@@ -400,19 +400,19 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
           <button
             key={k}
             onClick={() => changeSchedMode(k)}
-            className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${schedMode === k ? 'bg-amber-500 text-black border-amber-400' : 'bg-black text-neutral-300 border-neutral-800 hover:border-neutral-600'}`}
+            className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${schedMode === k ? 'bg-amber-500 text-black border-amber-400' : 'bg-inner text-neutral-300 border-neutral-800 hover:border-neutral-600'}`}
           >
             {lbl}
           </button>
         ))}
       </div>
 
-      <div className="shrink-0 flex gap-1.5 px-3 py-2 bg-[#141414] border-t border-[#262626] overflow-x-auto">
+      <div className="shrink-0 flex gap-1.5 px-3 py-2 bg-card border-t border-line overflow-x-auto">
         {AGENTS.map((a) => {
           const locked = !(isOwner || a.key === 'rina');
           return (
             <button key={a.key} onClick={() => pick(a)}
-              className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border flex items-center gap-1 ${agent === a.key ? 'bg-sky-500 text-black border-sky-400' : locked ? 'bg-black text-neutral-500 border-neutral-800' : 'bg-black text-neutral-200 border-neutral-700'}`}>
+              className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border flex items-center gap-1 ${agent === a.key ? 'bg-sky-500 text-black border-sky-400' : locked ? 'bg-inner text-neutral-500 border-neutral-800' : 'bg-inner text-neutral-200 border-neutral-700'}`}>
               {locked && <Lock size={10} />}{a.label}<span className="font-medium opacity-70">· {a.role}</span>
             </button>
           );
@@ -420,7 +420,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
       </div>
 
       {current && (
-        <div className="shrink-0 max-h-[46vh] bg-[#141414] border-t border-[#262626] p-3 flex flex-col gap-2">
+        <div className="shrink-0 max-h-[46vh] bg-card border-t border-line p-3 flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <p className="text-sm font-black text-white">{current.label} <span className="text-[10px] font-semibold text-neutral-400">({current.role})</span></p>
             <button onClick={() => setAgent(null)} className="text-neutral-400" aria-label="Tutup chat"><X size={18} /></button>
@@ -431,14 +431,14 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
                 <p className="text-[11px] text-neutral-500">{current.hint}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {current.quick.map((q) => (
-                    <button key={q} onClick={() => send(q)} disabled={loading} className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-black border border-neutral-700 text-sky-300 disabled:opacity-50">{q}</button>
+                    <button key={q} onClick={() => send(q)} disabled={loading} className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-inner border border-neutral-700 text-sky-300 disabled:opacity-50">{q}</button>
                   ))}
                 </div>
               </div>
             )}
             {list.map((m, i) => (
               <div key={i} className={`flex ${m.from === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[92%] px-3 py-2 rounded-2xl text-xs whitespace-pre-wrap break-words ${m.from === 'user' ? 'bg-sky-500 text-black' : m.ok === false ? 'bg-red-950 text-red-200 border border-red-900' : 'bg-black text-neutral-200 border border-neutral-800'}`}>{m.text}</div>
+                <div className={`max-w-[92%] px-3 py-2 rounded-2xl text-xs whitespace-pre-wrap break-words ${m.from === 'user' ? 'bg-sky-500 text-black' : m.ok === false ? 'bg-red-950 text-red-200 border border-red-900' : 'bg-inner text-neutral-200 border border-neutral-800'}`}>{m.text}</div>
               </div>
             ))}
             {loadingKey === agent && <p className="text-[11px] text-neutral-500">{current.label} sedang mengecek…</p>}
@@ -446,7 +446,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
           </div>
 
           {pending && (
-            <div className="bg-black border border-amber-500/40 rounded-xl p-2 space-y-2">
+            <div className="bg-inner border border-amber-500/40 rounded-xl p-2 space-y-2">
               <p className="text-[11px] font-bold text-amber-400">Cek dulu sebelum disimpan:</p>
               <ul className="text-[11px] text-neutral-200 list-disc pl-4 space-y-0.5">{pending.labels.map((l, i) => <li key={i}>{l}</li>)}</ul>
               <div className="flex gap-2">
@@ -458,10 +458,10 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
 
           <div className="flex items-center gap-1.5">
             {SR && (
-              <button onClick={startMic} aria-label="Bicara" className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center ${listening ? 'bg-red-500 text-white' : 'bg-black border border-neutral-700 text-neutral-300'}`}><Mic size={16} /></button>
+              <button onClick={startMic} aria-label="Bicara" className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center ${listening ? 'bg-red-500 text-white' : 'bg-inner border border-neutral-700 text-neutral-300'}`}><Mic size={16} /></button>
             )}
             <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') send(); }} maxLength={300}
-              placeholder="Ketik atau bicara..." className="flex-1 min-w-0 bg-black border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sky-500" />
+              placeholder="Ketik atau bicara..." className="flex-1 min-w-0 bg-inner border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sky-500" />
             <button onClick={() => send()} disabled={loading || !text.trim()} aria-label="Kirim" className="w-9 h-9 shrink-0 rounded-xl bg-sky-500 text-black flex items-center justify-center disabled:opacity-50"><Send size={16} /></button>
           </div>
         </div>

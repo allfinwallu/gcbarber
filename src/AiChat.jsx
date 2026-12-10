@@ -134,7 +134,7 @@ export default function AiChat({ role, pin, me, onSaved }) {
       </button>
 
       {open && (
-        <div className="fixed left-4 bottom-40 z-[60] w-[calc(100vw-2rem)] max-w-sm max-h-[70vh] bg-[#141414] border border-[#262626] rounded-2xl p-3 shadow-2xl flex flex-col gap-2">
+        <div className="fixed left-4 bottom-40 z-[60] w-[calc(100vw-2rem)] max-w-sm max-h-[70vh] bg-card border border-line rounded-2xl p-3 shadow-2xl flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <p className="text-sm font-black text-white">{current.label} <span className="text-[10px] font-semibold text-neutral-400">({current.desc})</span></p>
             <button onClick={() => setOpen(false)} className="text-neutral-400" aria-label="Tutup"><X size={18} /></button>
@@ -146,7 +146,7 @@ export default function AiChat({ role, pin, me, onSaved }) {
                 <button
                   key={a.key}
                   onClick={() => pickAgent(a.key)}
-                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap ${agent === a.key ? 'bg-sky-500 text-black' : 'bg-black text-neutral-300 border border-neutral-700'}`}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap ${agent === a.key ? 'bg-sky-500 text-black' : 'bg-inner text-neutral-300 border border-neutral-700'}`}
                 >
                   {a.label}
                 </button>
@@ -166,7 +166,7 @@ export default function AiChat({ role, pin, me, onSaved }) {
                       ? 'bg-sky-500 text-black'
                       : m.ok === false
                       ? 'bg-red-950 text-red-200 border border-red-900'
-                      : 'bg-black text-neutral-200 border border-neutral-800'
+                      : 'bg-inner text-neutral-200 border border-neutral-800'
                   }`}
                 >
                   {m.text}
@@ -178,7 +178,7 @@ export default function AiChat({ role, pin, me, onSaved }) {
           </div>
 
           {pending && (
-            <div className="bg-black border border-amber-500/40 rounded-xl p-2 space-y-2">
+            <div className="bg-inner border border-amber-500/40 rounded-xl p-2 space-y-2">
               <p className="text-[11px] font-bold text-amber-400">Cek dulu sebelum disimpan:</p>
               <ul className="text-[11px] text-neutral-200 list-disc pl-4 space-y-0.5">
                 {pending.labels.map((l, i) => <li key={i}>{l}</li>)}
@@ -203,7 +203,7 @@ export default function AiChat({ role, pin, me, onSaved }) {
               <button
                 onClick={startMic}
                 aria-label="Bicara"
-                className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center ${listening ? 'bg-red-500 text-white' : 'bg-black border border-neutral-700 text-neutral-300'}`}
+                className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center ${listening ? 'bg-red-500 text-white' : 'bg-inner border border-neutral-700 text-neutral-300'}`}
               >
                 <Mic size={16} />
               </button>
@@ -214,7 +214,7 @@ export default function AiChat({ role, pin, me, onSaved }) {
               onKeyDown={(e) => { if (e.key === 'Enter') send(); }}
               maxLength={300}
               placeholder="Ketik atau bicara..."
-              className="flex-1 min-w-0 bg-black border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white outline-none"
+              className="flex-1 min-w-0 bg-inner border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white outline-none"
             />
             <button
               onClick={send}

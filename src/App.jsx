@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Bot, Scissors, Users, DollarSign, Calendar, FileText, Settings, 
   LogOut, Plus, Minus, Trash2, Edit2, CheckCircle, Share2, Upload, 
-  Shield, UserCheck, ShieldAlert, ShoppingBag, ArrowDownRight, Printer, RefreshCw, Wallet, Download, AlertCircle, FileSpreadsheet, TrendingUp, CreditCard, Banknote, ChevronDown, ChevronUp, Receipt, HelpCircle, Phone, Lock, Eye, EyeOff, Calculator, Ticket, Palette
+  Shield, UserCheck, ShieldAlert, ShoppingBag, ArrowDownRight, Printer, RefreshCw, Wallet, Download, AlertCircle, FileSpreadsheet, TrendingUp, CreditCard, Banknote, ChevronDown, ChevronUp, Receipt, HelpCircle, Phone, Lock, Eye, EyeOff, Calculator, Ticket, Palette, Check
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import KantorAI, { OfficeIcon } from './KantorAI';
@@ -58,6 +58,83 @@ const fileToBgDataUrl = (file) => new Promise((resolve, reject) => {
 });
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
+// ---- TEMA WARNA (10 pilihan, tersimpan per perangkat: tiap kapster/owner bebas memilih di HP-nya sendiri) ----
+const THEME_KEY = 'gc_theme_v1';
+const hex2rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const rgb2hex = (a) => '#' + a.map(v => v.toString(16).padStart(2, '0')).join('');
+const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const hsl2rgb = (h, sat, l) => {
+  const s1 = sat / 100, l1 = l / 100, k = (n) => (n + h / 30) % 12, a = s1 * Math.min(l1, 1 - l1);
+  const f = (n) => l1 - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
+};
+const mkTheme = (id, nama, emoji, aksenHex, hue, sat) => {
+  const a = hex2rgb(aksenHex), W = [255, 255, 255], K = [0, 0, 0];
+  const S = (l, m = 1) => hsl2rgb(hue, Math.min(100, sat * m), l);
+  const j = (v) => v.join(' ');
+  const bg = S(4);
+  return {
+    id, nama, emoji, aksen: aksenHex, bg: rgb2hex(bg),
+    vars: {
+      '--ac-100': j(mixRgb(a, W, 0.85)), '--ac-300': j(mixRgb(a, W, 0.45)), '--ac-400': j(mixRgb(a, W, 0.2)), '--ac-500': j(a), '--ac-600': j(mixRgb(a, K, 0.2)),
+      '--c-gold': j(a), '--c-goldlt': j(mixRgb(a, W, 0.7)),
+      '--c-hfrom': j(S(14, 1.5)), '--c-hto': j(S(4)),
+      '--c-card': j(S(8)), '--c-inner': j(S(3)), '--c-line': j(S(16)),
+      '--c-n700': j(S(26)), '--c-n800': j(S(16)), '--c-n900': j(S(11)),
+    },
+  };
+};
+const THEMES = [
+  // Emas Klasik = tampilan asli aplikasi (tidak berubah)
+  { id: 'emas', nama: 'Emas Klasik', emoji: '👑', aksen: '#f59e0b', bg: '#000000', vars: {
+    '--ac-100': '254 243 199', '--ac-300': '252 211 77', '--ac-400': '251 191 36', '--ac-500': '245 158 11', '--ac-600': '217 119 6',
+    '--c-gold': '212 175 55', '--c-goldlt': '243 227 176', '--c-hfrom': '11 31 26', '--c-hto': '10 10 10',
+    '--c-card': '20 20 20', '--c-inner': '0 0 0', '--c-line': '38 38 38', '--c-n700': '64 64 64', '--c-n800': '38 38 38', '--c-n900': '23 23 23' } },
+  mkTheme('zamrud', 'Hijau Zamrud', '🌿', '#10b981', 160, 32),
+  mkTheme('samudra', 'Biru Samudra', '🌊', '#3b82f6', 218, 38),
+  mkTheme('royal', 'Ungu Royal', '🔮', '#8b5cf6', 262, 34),
+  mkTheme('ruby', 'Merah Ruby', '🌹', '#f43f5e', 348, 32),
+  mkTheme('senja', 'Oranye Senja', '🌅', '#f97316', 22, 34),
+  mkTheme('sakura', 'Pink Sakura', '🌸', '#ec4899', 328, 30),
+  mkTheme('neon', 'Cyan Neon', '⚡', '#22d3ee', 192, 48),
+  mkTheme('kopi', 'Cokelat Kopi', '☕', '#d19a66', 28, 26),
+  mkTheme('perak', 'Perak Monokrom', '🪙', '#cbd5e1', 215, 6),
+];
+const getTheme = (id) => THEMES.find(t => t.id === id) || THEMES[0];
+const loadThemeId = () => { try { return localStorage.getItem(THEME_KEY) || 'emas'; } catch (e) { return 'emas'; } };
+
+// Pemilih tema (dipakai di tab Tema kapster dan jendela tema di header)
+function ThemePicker({ themeId, onPick }) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      {THEMES.map(t => {
+        const on = t.id === themeId;
+        const v = (k) => `rgb(${t.vars[k].split(' ').join(',')})`;
+        return (
+          <button key={t.id} type="button" onClick={() => onPick(t.id)} aria-pressed={on}
+            className="text-left rounded-2xl p-2 border-2 transition active:scale-95"
+            style={{ background: v('--c-card'), borderColor: on ? v('--ac-500') : v('--c-line') }}>
+            <div className="rounded-xl overflow-hidden border" style={{ background: t.bg, borderColor: v('--c-line') }}>
+              <div className="h-4" style={{ background: `linear-gradient(to bottom, ${v('--c-hfrom')}, ${v('--c-hto')})`, borderBottom: `2px solid ${v('--c-gold')}` }} />
+              <div className="p-1.5 space-y-1">
+                <div className="h-3 rounded" style={{ background: v('--c-card'), border: `1px solid ${v('--c-line')}` }} />
+                <div className="flex gap-1">
+                  <div className="h-3 flex-1 rounded" style={{ background: v('--ac-500') }} />
+                  <div className="h-3 flex-1 rounded" style={{ background: v('--c-n800') }} />
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-1 mt-2 px-1">
+              <span className="text-[11px] font-bold text-white truncate">{t.emoji} {t.nama}</span>
+              {on && <Check size={14} style={{ color: v('--ac-400') }} />}
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 // Kolom nominal uang: otomatis memberi titik ribuan saat mengetik (2000 -> 2.000).
 // Mode terkontrol (ada value): value berisi angka saja, onChange menerima e.target.value berisi angka saja.
 // Mode biasa (di dalam form): isi kolom tampil berformat, baca dengan angkaDariInput().
@@ -86,7 +163,15 @@ function MoneyInput({ value, onChange, ...props }) {
 // Bulanan  = tanggal 1 s/d akhir bulan dari tanggal acuan.
 // Dihitung murni dari teks "YYYY-MM-DD" (tanpa zona waktu) supaya tidak bergeser di HP mana pun.
 const dayShift = (str, n) => { const [y, m, d] = str.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+// "Atur" = rentang bebas: dari tanggal ... sampai tanggal ... (diisi pengguna). Nilainya diisi App di setiap render
+// lewat CUSTOM_RANGE supaya semua tab, Excel, dan WhatsApp memakai rentang yang sama. Harian/Mingguan/Bulanan tidak berubah.
+const RANGE_KEY = 'gc_range_v1';
+const CUSTOM_RANGE = { start: '', end: '' };
 const periodRange = (type, ref) => {
+  if (type === 'atur') {
+    const a = CUSTOM_RANGE.start || ref, b = CUSTOM_RANGE.end || ref;
+    return a <= b ? { start: a, end: b } : { start: b, end: a };
+  }
   if (type === 'harian') return { start: ref, end: ref };
   if (type === 'mingguan') return { start: dayShift(ref, -6), end: ref };
   if (type === 'bulanan') {
@@ -105,6 +190,11 @@ const inPeriod = (dateStr, type, ref) => {
 };
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const fmtTgl = (s, withYear = true) => { const [y, m, d] = String(s).split('-').map(Number); return `${d} ${BLN[m - 1]}${withYear ? ' ' + y : ''}`; };
+const PERIOD_NAME = { harian: 'Harian', mingguan: 'Mingguan', bulanan: 'Bulanan', semua: 'Semua', atur: 'Rentang' };
+const periodName = (t) => PERIOD_NAME[t] || t;
+const pn = (t) => (t === 'atur' ? 'rentang tanggal' : t); // untuk judul: "Kas (rentang tanggal)"
+const PERIOD_BTN = { harian: 'Harian', mingguan: 'Mingguan', bulanan: 'Bulanan', atur: '📅 Atur', semua: 'Semua' };
+const withAtur = (list, sel) => (sel === 'atur' ? [...list, 'atur'] : list);
 const periodLabel = (type, ref) => {
   if (type === 'semua') return 'Semua data';
   const { start, end } = periodRange(type, ref);
@@ -222,6 +312,44 @@ export default function App() {
   const todayRef = useRef(todayStr);
   const [selectedDate, setSelectedDate] = useState(todayStr); 
   const [transactionDate, setTransactionDate] = useState(todayStr); 
+
+  // Rentang tanggal bebas ("Atur") untuk semua rekap. Disimpan di HP ini.
+  const [customRange, setCustomRange] = useState(() => {
+    try { const r = JSON.parse(localStorage.getItem(RANGE_KEY) || '{}'); if (r.start && r.end) return r; } catch (e) {}
+    const t = wibDate();
+    return { start: t.slice(0, 8) + '01', end: t };
+  });
+  CUSTOM_RANGE.start = customRange.start; CUSTOM_RANGE.end = customRange.end;
+  useEffect(() => { try { localStorage.setItem(RANGE_KEY, JSON.stringify(customRange)); } catch (e) {} }, [customRange]);
+  const ubahRange = (patch) => setCustomRange(r => ({ ...r, ...patch }));
+  const renderRangeBox = (active) => active !== 'atur' ? null : (
+    <div className="bg-inner border border-amber-500/40 rounded-xl p-3 space-y-2">
+      <div className="grid grid-cols-2 gap-2">
+        <label className="space-y-1">
+          <span className="block text-[10px] font-bold text-neutral-400 uppercase">Dari tanggal</span>
+          <input type="date" value={customRange.start} max={customRange.end || undefined} onChange={(e) => e.target.value && ubahRange({ start: e.target.value, ...(customRange.end && e.target.value > customRange.end ? { end: e.target.value } : {}) })} className="w-full bg-neutral-900 border border-neutral-700 px-2 py-2 rounded-lg text-white text-xs outline-none font-bold" />
+        </label>
+        <label className="space-y-1">
+          <span className="block text-[10px] font-bold text-neutral-400 uppercase">Sampai tanggal</span>
+          <input type="date" value={customRange.end} min={customRange.start || undefined} onChange={(e) => e.target.value && ubahRange({ end: e.target.value, ...(customRange.start && e.target.value < customRange.start ? { start: e.target.value } : {}) })} className="w-full bg-neutral-900 border border-neutral-700 px-2 py-2 rounded-lg text-white text-xs outline-none font-bold" />
+        </label>
+      </div>
+      <p className="text-[11px] text-neutral-400">Rekap: <b className="text-amber-400">{periodLabel('atur', selectedDate)}</b> · berlaku untuk semua tab yang memilih "Atur"</p>
+    </div>
+  );
+
+  // Tema warna (per perangkat)
+  const [themeId, setThemeId] = useState(loadThemeId);
+  const [showTheme, setShowTheme] = useState(false);
+  const theme = getTheme(themeId);
+  const pilihTema = (id) => { setThemeId(id); try { localStorage.setItem(THEME_KEY, id); } catch (e) {} };
+  useEffect(() => {
+    const root = document.documentElement;
+    Object.entries(theme.vars).forEach(([k, v]) => root.style.setProperty(k, v));
+    root.style.setProperty('--c-bg', theme.bg);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme.bg);
+  }, [theme]);
 
   // Kalau aplikasi dibiarkan terbuka sampai lewat tengah malam (WIB), pindah otomatis ke tanggal baru.
   // Tanggal yang sengaja dipilih ke hari lain tidak diubah.
@@ -1126,7 +1254,7 @@ export default function App() {
     const range = typeof rangeArg === 'string' ? rangeArg : exportRange;
     const r = buildReport(range);
     const totalIn = r.inT + r.inQ, totalOut = r.outT + r.outQ;
-    const periodText = `${range === 'semua' ? 'Semua data' : range.charAt(0).toUpperCase() + range.slice(1)} • ${periodLabel(range, selectedDate)}`;
+    const periodText = `${range === 'semua' ? 'Semua data' : periodName(range)} • ${periodLabel(range, selectedDate)}`;
 
     // Sheet 1: Ringkasan (tunai & QRIS dipisah)
     const ringkasan = [
@@ -1226,9 +1354,9 @@ export default function App() {
     rk.push([]);
     rk.push([`PERBANDINGAN PERIODE (acuan ${fmtTgl(selectedDate)})`]);
     rk.push(['Periode', 'Rentang tanggal', 'Owner', 'Kapster', 'Umum', 'Total']);
-    ['harian', 'mingguan', 'bulanan'].forEach(pr => {
+    withAtur(['harian', 'mingguan', 'bulanan'], range).forEach(pr => {
       const x = expSplit(pr, selectedDate);
-      rk.push([pr.charAt(0).toUpperCase() + pr.slice(1), periodLabel(pr, selectedDate), x.owner, x.kapster, x.umum, x.total]);
+      rk.push([periodName(pr), periodLabel(pr, selectedDate), x.owner, x.kapster, x.umum, x.total]);
     });
     const wsRekapExp = XLSX.utils.aoa_to_sheet(rk);
     wsRekapExp['!cols'] = [{ wch: 28 }, { wch: 26 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 18 }];
@@ -1261,7 +1389,7 @@ export default function App() {
     // Angka tampil dengan pemisah ribuan di semua sheet
     Object.values(wb.Sheets).forEach(ws => Object.keys(ws).forEach(k => { if (k[0] !== '!' && ws[k].t === 'n') ws[k].z = '#,##0'; }));
     const rg = range === 'semua' ? { start: 'semua', end: selectedDate } : periodRange(range, selectedDate);
-    XLSX.writeFile(wb, `Laporan_RekapGCBangAll_${range}_${rg.start === rg.end ? rg.start : rg.start + '_sd_' + rg.end}.xlsx`);
+    XLSX.writeFile(wb, `Laporan_RekapGCBangAll_${range === 'atur' ? 'rentang' : range}_${rg.start === rg.end ? rg.start : rg.start + '_sd_' + rg.end}.xlsx`);
     if (range === 'semua') {
       // Ini LAPORAN (ringkasan dari data yang sedang tampil), bukan cadangan lengkap: tidak menandai "sudah dicadangkan".
       alert('Laporan semua data diunduh. Untuk CADANGAN lengkap (termasuk layanan, kapster, log hapus), pakai tombol "Cadangkan SEMUA Data".');
@@ -1272,7 +1400,7 @@ export default function App() {
     const r = buildReport(exportRange);
     const rp = (n) => `Rp ${Number(n).toLocaleString('id-ID')}`;
     const totalIn = r.inT + r.inQ, totalOut = r.outT + r.outQ;
-    const rangeName = exportRange === 'semua' ? 'SEMUA DATA' : exportRange.toUpperCase();
+    const rangeName = exportRange === 'semua' ? 'SEMUA DATA' : periodName(exportRange).toUpperCase();
     let m = `*LAPORAN ${rangeName} — REKAP GC BANG ALL*\n`;
     m += `📅 ${periodLabel(exportRange, selectedDate)}${exportRange === 'mingguan' ? ' (7 hari terakhir)' : ''}\n`;
     m += `---------------------------\n`;
@@ -1296,7 +1424,7 @@ export default function App() {
     m += `• Bersih Tunai: ${rp(r.inT - r.outT)}\n• Bersih QRIS: ${rp(r.inQ - r.outQ)}\n`;
     m += `🏦 Tabungan Ruko (setoran): ${rp(r.tabungan)}\n`;
     m += `---------------------------\n`;
-    m += `*Performa Kapster (${exportRange}):*\n`;
+    m += `*Performa Kapster (${pn(exportRange)}):*\n`;
     r.perKapster.forEach(k => {
       m += `👤 *${k.name.toUpperCase()}*: ${k.count} kepala / ${rp(k.omset)}\n`;
       const det = fmtCounts(k.services); const ad = fmtCounts(k.addons, true);
@@ -1307,9 +1435,9 @@ export default function App() {
     });
     m += `---------------------------\n`;
     m += `📊 *Pengeluaran per periode (acuan ${fmtTgl(selectedDate)})*\n`;
-    ['harian', 'mingguan', 'bulanan'].forEach(pr => {
+    withAtur(['harian', 'mingguan', 'bulanan'], exportRange).forEach(pr => {
       const x = expSplit(pr, selectedDate);
-      m += `${pr.charAt(0).toUpperCase() + pr.slice(1)} (${periodLabel(pr, selectedDate)}): ${rp(x.total)}\n`;
+      m += `${periodName(pr)} (${periodLabel(pr, selectedDate)}): ${rp(x.total)}\n`;
       m += `   Owner ${rp(x.owner)} | Kapster ${rp(x.kapster)} | Umum ${rp(x.umum)}\n`;
     });
 
@@ -1317,9 +1445,9 @@ export default function App() {
   };
 
   const sendSalarySlipWA = (empObj, stats, bonVal, mealVal, netSalary) => {
-    let message = `*SLIP GAJI & BAGI HASIL KAPSTER (${gajiFilter.toUpperCase()})*%0A`;
+    let message = `*SLIP GAJI & BAGI HASIL KAPSTER (${pn(gajiFilter).toUpperCase()})*%0A`;
     message += `🏪 REKAP GC BANG ALL%0A`;
-    message += `📅 Tanggal/Periode: ${selectedDate}%0A`;
+    message += `📅 Tanggal/Periode: ${periodLabel(gajiFilter, selectedDate)}%0A`;
     message += `👤 Nama Kapster: ${empObj.name.toUpperCase()} (Skema: ${empObj.ratio})%0A`;
     message += `---------------------------%0A`;
     message += `✂️ Total Kepala: ${stats.count} Kepala%0A`;
@@ -1407,7 +1535,7 @@ export default function App() {
     );
     const laci = d.inT - d.outT - d.tab;
     return (
-      <div className="bg-[#141414] border border-emerald-500/40 rounded-2xl p-5 shadow-xl space-y-2">
+      <div className="bg-card border border-emerald-500/40 rounded-2xl p-5 shadow-xl space-y-2">
         <h3 className="text-sm font-bold text-emerald-400 flex items-center gap-2"><Banknote size={16} /> {title}</h3>
         <Row l="Total Pendapatan (Tunai + QRIS)" v={d.inT + d.inQ} c="text-amber-400" />
         <Row l="Pendapatan QRIS (tidak masuk laci)" v={d.inQ} c="text-sky-400" minus />
@@ -1469,7 +1597,7 @@ export default function App() {
       { l: '− Tabungan ruko', f: d => (d.tabungan === null ? '-' : `− ${rp(d.tabungan)}`), c: 'text-red-400' },
     ];
     return (
-      <div className="bg-[#141414] border border-emerald-500/40 rounded-2xl p-5 shadow-xl space-y-3">
+      <div className="bg-card border border-emerald-500/40 rounded-2xl p-5 shadow-xl space-y-3">
         <h3 className="text-sm font-bold text-emerald-400 flex items-center gap-2"><Banknote size={16} /> {title}</h3>
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
@@ -1562,7 +1690,7 @@ export default function App() {
 
   const filterTransactionsByRange = (txList = [], dateStr, rangeType) => {
     if (!Array.isArray(txList)) return [];
-    if (!['harian', 'mingguan', 'bulanan'].includes(rangeType)) return txList;
+    if (!['harian', 'mingguan', 'bulanan', 'atur'].includes(rangeType)) return txList;
     return txList.filter(t => t && t.date && inPeriod(t.date, rangeType, dateStr || todayStr));
   };
 
@@ -1744,7 +1872,7 @@ export default function App() {
     catch (err) { window.prompt('Salin laporan ini:', text); }
   };
   const renderReceipt = (lines) => (
-    <div className="bg-[#141414] rounded-lg p-3 space-y-0.5">
+    <div className="bg-card rounded-lg p-3 space-y-0.5">
       {lines.map((l, i) => l.t === ''
         ? <div key={i} className="h-2" />
         : <p key={i} className={`text-xs leading-snug ${l.b ? 'font-bold' : 'font-medium'} ${l.c || 'text-neutral-200'}`}>{l.t}</p>)}
@@ -1774,7 +1902,7 @@ export default function App() {
   const editingBg = role === 'owner' && activeTab === 'setting' && settingView === 'tampilan' && !!bgDraft;
   const bgCfg = editingBg ? bgDraft.config : bgSaved;
   const bgImg = editingBg ? bgDraft.image : bgImageSaved;
-  const bgBaseColor = bgCfg.mode === 'color' ? bgCfg.color : '#000000';
+  const bgBaseColor = bgCfg.mode === 'color' ? bgCfg.color : theme.bg;
   const bgHasImage = bgCfg.mode === 'image' && !!bgImg;
   const bukaEditorBg = () => { setBgDraft({ config: { ...bgSaved }, image: bgImageSaved, imageChanged: false }); setSettingView('tampilan'); };
   const ubahBg = (patch) => setBgDraft(d => ({ ...d, config: { ...d.config, ...patch } }));
@@ -1847,12 +1975,12 @@ export default function App() {
       >
         {bgHasImage && <div className="absolute inset-0" style={{ backgroundColor: `rgba(0,0,0,${(bgCfg.dim || 0) / 100})` }} />}
       </div>
-      <header className="bg-gradient-to-b from-[#0b1f1a] to-[#0a0a0a] border-b-2 border-[#d4af37]/60 sticky top-0 z-50 shadow-lg shadow-black/50">
+      <header className="bg-gradient-to-b from-hfrom to-hto border-b-2 border-gold/60 sticky top-0 z-50 shadow-lg shadow-black/50">
         <div className="flex justify-between items-center gap-2 px-4 py-3">
           <div className="flex items-center gap-3 min-w-0">
-            <img src={logo} alt="GC Barbershop" className="w-14 h-14 shrink-0 rounded-full border-[3px] border-[#d4af37] object-cover shadow-[0_0_18px_rgba(212,175,55,0.35)]" />
+            <img src={logo} alt="GC Barbershop" className="w-14 h-14 shrink-0 rounded-full border-[3px] border-gold object-cover shadow-[0_0_18px_rgb(var(--c-gold)/0.35)]" />
             <div className="min-w-0">
-              <h1 className="font-black text-[#f3e3b0] leading-tight flex items-center gap-2 text-sm sm:text-base tracking-wide">
+              <h1 className="font-black text-goldlt leading-tight flex items-center gap-2 text-sm sm:text-base tracking-wide">
                 <span className="truncate">GC BARBERBANG ALL</span>
                 <span className="flex items-center gap-1 text-[8px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded-full shrink-0"><div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></div> Live</span>
               </h1>
@@ -1871,6 +1999,14 @@ export default function App() {
                 {layarMenyala ? '☀️' : '🌙'}
               </button>
             )}
+            <button
+              onClick={() => setShowTheme(true)}
+              title="Ganti tema"
+              aria-label="Ganti tema"
+              className="p-2 rounded-xl bg-neutral-800 text-amber-400 hover:text-amber-300 transition"
+            >
+              <Palette size={16} />
+            </button>
             <button
               onClick={() => setShowQris(true)}
               title="Pengaturan QRIS"
@@ -1913,9 +2049,22 @@ export default function App() {
         </div>
       )}
 
+      {showTheme && (
+        <div className="fixed inset-0 z-[85] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" onClick={() => setShowTheme(false)}>
+          <div className="w-full max-w-md bg-card border border-line rounded-3xl p-5 space-y-4 max-h-[85vh] overflow-y-auto shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-between items-center">
+              <h3 className="text-base font-extrabold text-white flex items-center gap-2"><Palette size={18} className="text-amber-400" /> Pilih Tema</h3>
+              <button onClick={() => setShowTheme(false)} className="text-neutral-400 text-xs font-bold px-2 py-1">Tutup</button>
+            </div>
+            <ThemePicker themeId={themeId} onPick={pilihTema} />
+            <p className="text-[11px] text-neutral-500 text-center">Tema tersimpan di perangkat ini. Perangkat lain tidak ikut berubah.</p>
+          </div>
+        </div>
+      )}
+
       {showOwnerPin && role !== 'owner' && (
         <div className="fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => { if (!pinChecking) setShowOwnerPin(false); }}>
-          <div className="w-full max-w-sm bg-[#141414] border border-[#262626] p-8 rounded-3xl shadow-2xl space-y-6" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm bg-card border border-line p-8 rounded-3xl shadow-2xl space-y-6" onClick={(e) => e.stopPropagation()}>
             <div className="text-center space-y-2">
               <ShieldAlert size={40} className="mx-auto text-amber-500" />
               <h2 className="text-2xl font-bold text-white">Verifikasi Owner</h2>
@@ -1928,7 +2077,7 @@ export default function App() {
                 autoComplete="off"
                 value={ownerPinInput}
                 onChange={(e) => setOwnerPinInput(e.target.value)}
-                className="w-full text-center tracking-[1em] text-2xl font-bold bg-black border border-neutral-800 rounded-2xl p-4 text-amber-500 focus:border-amber-500 outline-none"
+                className="w-full text-center tracking-[1em] text-2xl font-bold bg-inner border border-neutral-800 rounded-2xl p-4 text-amber-500 focus:border-amber-500 outline-none"
                 placeholder="••••"
                 maxLength="6"
                 autoFocus
@@ -1958,7 +2107,7 @@ export default function App() {
 
       {showQueuePanel && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-4" onClick={() => setShowQueuePanel(false)}>
-          <div className="w-full max-w-md bg-[#141414] border border-[#262626] rounded-2xl p-5 space-y-3 max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-md bg-card border border-line rounded-2xl p-5 space-y-3 max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-between items-center">
               <h3 className="text-sm font-bold text-white">Data Belum Terkirim ({offlineQueue.length})</h3>
               <button onClick={() => setShowQueuePanel(false)} className="text-neutral-400 text-xs font-bold">Tutup</button>
@@ -1966,7 +2115,7 @@ export default function App() {
             <p className="text-[11px] text-neutral-400">{isOnline ? 'Data dikirim otomatis. Kalau ada yang gagal, periksa pesannya lalu coba kirim lagi.' : 'HP sedang offline. Data tersimpan aman di HP dan dikirim otomatis saat sinyal kembali.'}</p>
             {offlineQueue.length === 0 && <p className="text-xs text-emerald-400">Semua data sudah terkirim ✓</p>}
             {offlineQueue.map(q => (
-              <div key={q.qid} className="bg-black border border-neutral-800 rounded-xl p-3 space-y-1">
+              <div key={q.qid} className="bg-inner border border-neutral-800 rounded-xl p-3 space-y-1">
                 <p className="text-xs text-white font-bold">{queueLabel(q)}</p>
                 <p className="text-[10px] text-neutral-500">{q.row.date}{q.row.transaction_time ? ' ' + q.row.transaction_time : ''}</p>
                 {q.failed && <p className="text-[11px] text-red-400">Gagal: {q.failed}</p>}
@@ -2001,7 +2150,7 @@ export default function App() {
               <button onClick={exportFullBackup} disabled={backingUp} className="py-2.5 bg-amber-500 text-black font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 disabled:opacity-60">
                 <Download size={15} /> {backingUp ? 'Mengunduh…' : 'Cadangkan sekarang'}
               </button>
-              <button onClick={tundaBackup} className="py-2.5 bg-black border border-neutral-700 text-neutral-300 font-bold rounded-xl text-xs">
+              <button onClick={tundaBackup} className="py-2.5 bg-inner border border-neutral-700 text-neutral-300 font-bold rounded-xl text-xs">
                 Ingatkan besok
               </button>
             </div>
@@ -2018,7 +2167,7 @@ export default function App() {
         {/* ========================================================= */}
         {activeTab === 'pos' && role === 'karyawan' && (
           <div className="space-y-6">
-            <div className="grid grid-cols-5 gap-1 bg-[#141414] p-1.5 rounded-2xl border border-[#262626]">
+            <div className="grid grid-cols-3 gap-1 bg-card p-1.5 rounded-2xl border border-line">
               <button 
                 onClick={() => setEmployeeSubTab('transaksi')}
                 className={`py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1 transition ${employeeSubTab === 'transaksi' ? 'bg-white text-black shadow-lg' : 'text-neutral-400 hover:text-white'}`}
@@ -2049,21 +2198,39 @@ export default function App() {
               >
                 <Ticket size={14} /> Voucher
               </button>
+              <button
+                onClick={() => setEmployeeSubTab('tema')}
+                className={`py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1 transition ${employeeSubTab === 'tema' ? 'bg-amber-500 text-black shadow-lg' : 'text-neutral-400 hover:text-white'}`}
+              >
+                <Palette size={14} /> Tema
+              </button>
             </div>
 
-            <div className="bg-[#141414] border border-[#262626] rounded-2xl p-4 flex justify-between items-center">
+            {employeeSubTab !== 'tema' && (
+            <div className="bg-card border border-line rounded-2xl p-4 flex justify-between items-center">
               <span className="text-xs font-semibold text-neutral-400">Tanggal Aktif:</span>
               <input 
                 type="date" 
                 value={transactionDate} 
                 onChange={(e) => setTransactionDate(e.target.value)} 
-                className="bg-black border border-neutral-700 px-3 py-1.5 rounded-xl text-white text-xs outline-none font-bold"
+                className="bg-inner border border-neutral-700 px-3 py-1.5 rounded-xl text-white text-xs outline-none font-bold"
               />
             </div>
+            )}
+
+            {employeeSubTab === 'tema' && (
+              <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-4">
+                <div>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2"><Palette size={16} className="text-amber-400" /> Tema Aplikasi</h3>
+                  <p className="text-[11px] text-neutral-400 mt-1">Pilih tampilan yang paling nyaman. Berlaku langsung, dan hanya di perangkat ini.</p>
+                </div>
+                <ThemePicker themeId={themeId} onPick={pilihTema} />
+              </div>
+            )}
 
             {employeeSubTab === 'transaksi' && (
               <div className="space-y-6">
-                <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-4">
+                <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-4">
                   <div className="flex justify-between items-center">
                     <h2 className="text-base font-bold text-white flex items-center gap-2">Tambah Transaksi Baru</h2>
                     <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
@@ -2080,7 +2247,7 @@ export default function App() {
                             key={emp.name}
                             type="button"
                             onClick={() => setSelectedEmployee(emp.name)}
-                            className={`py-3 rounded-xl text-sm font-black uppercase border transition ${selectedEmployee === emp.name ? 'bg-amber-500 text-black border-amber-500 shadow-md' : 'bg-black text-neutral-400 border-neutral-800'}`}
+                            className={`py-3 rounded-xl text-sm font-black uppercase border transition ${selectedEmployee === emp.name ? 'bg-amber-500 text-black border-amber-500 shadow-md' : 'bg-inner text-neutral-400 border-neutral-800'}`}
                           >
                             {emp.name}
                           </button>
@@ -2095,7 +2262,7 @@ export default function App() {
                         {services.map(srv => {
                           const q = serviceQty[srv.id] || 0;
                           return (
-                            <div key={srv.id} className={`p-3 rounded-xl border flex justify-between items-center transition ${q > 0 ? 'bg-amber-500/10 border-amber-500' : 'bg-black border-neutral-800'}`}>
+                            <div key={srv.id} className={`p-3 rounded-xl border flex justify-between items-center transition ${q > 0 ? 'bg-amber-500/10 border-amber-500' : 'bg-inner border-neutral-800'}`}>
                               <div>
                                 <p className="text-xs font-bold text-white">{srv.name}</p>
                                 <p className="text-[10px] text-neutral-400">Rp {srv.price.toLocaleString()}</p>
@@ -2119,7 +2286,7 @@ export default function App() {
                       <label className="block text-xs font-medium text-neutral-400">Tambahan (Opsional)</label>
                       <div 
                         onClick={() => setUseKeramas(!useKeramas)}
-                        className={`p-3 rounded-xl border flex justify-between items-center cursor-pointer transition ${useKeramas ? 'bg-amber-500/10 border-amber-500 text-amber-400' : 'bg-black border-neutral-800 text-neutral-300'}`}
+                        className={`p-3 rounded-xl border flex justify-between items-center cursor-pointer transition ${useKeramas ? 'bg-amber-500/10 border-amber-500 text-amber-400' : 'bg-inner border-neutral-800 text-neutral-300'}`}
                       >
                         <div className="flex items-center gap-3 text-xs font-semibold">
                           <input type="checkbox" checked={useKeramas} onChange={() => {}} className="rounded accent-amber-500 w-4 h-4" />
@@ -2130,7 +2297,7 @@ export default function App() {
 
                       <div 
                         onClick={() => setUseKumis(!useKumis)}
-                        className={`p-3 rounded-xl border flex justify-between items-center cursor-pointer transition ${useKumis ? 'bg-amber-500/10 border-amber-500 text-amber-400' : 'bg-black border-neutral-800 text-neutral-300'}`}
+                        className={`p-3 rounded-xl border flex justify-between items-center cursor-pointer transition ${useKumis ? 'bg-amber-500/10 border-amber-500 text-amber-400' : 'bg-inner border-neutral-800 text-neutral-300'}`}
                       >
                         <div className="flex items-center gap-3 text-xs font-semibold">
                           <input type="checkbox" checked={useKumis} onChange={() => {}} className="rounded accent-amber-500 w-4 h-4" />
@@ -2140,7 +2307,7 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="p-3 bg-black border border-neutral-800 rounded-xl space-y-2">
+                    <div className="p-3 bg-inner border border-neutral-800 rounded-xl space-y-2">
                       <div className="flex justify-between items-center">
                         <div>
                           <p className="text-xs font-bold text-white">Hairtonix</p>
@@ -2173,11 +2340,11 @@ export default function App() {
                         value={customerName}
                         onChange={(e) => setCustomerName(e.target.value)}
                         placeholder="Contoh: Andi"
-                        className="w-full bg-black border border-neutral-800 rounded-xl p-3 text-xs text-white outline-none"
+                        className="w-full bg-inner border border-neutral-800 rounded-xl p-3 text-xs text-white outline-none"
                       />
                     </div>
 
-                    <div className="p-4 bg-black border border-neutral-800 rounded-xl flex justify-between items-center">
+                    <div className="p-4 bg-inner border border-neutral-800 rounded-xl flex justify-between items-center">
                       <span className="text-xs text-neutral-400 font-semibold">Total:</span>
                       <span className="text-xl font-black text-amber-400">Rp {calculatedTotalAmount.toLocaleString()}</span>
                     </div>
@@ -2188,7 +2355,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setPaymentMethod('Tunai')}
-                          className={`py-3 px-2 rounded-xl text-xs font-bold border transition text-center ${paymentMethod === 'Tunai' ? 'bg-white text-black border-white shadow-md' : 'bg-black text-neutral-400 border-neutral-800'}`}
+                          className={`py-3 px-2 rounded-xl text-xs font-bold border transition text-center ${paymentMethod === 'Tunai' ? 'bg-white text-black border-white shadow-md' : 'bg-inner text-neutral-400 border-neutral-800'}`}
                         >
                           <div>Tunai</div>
                           <span className="text-[9px] opacity-70 font-normal">masuk laci</span>
@@ -2196,7 +2363,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setPaymentMethod('QRIS')}
-                          className={`py-3 px-2 rounded-xl text-xs font-bold border transition text-center ${paymentMethod === 'QRIS' ? 'bg-white text-black border-white shadow-md' : 'bg-black text-neutral-400 border-neutral-800'}`}
+                          className={`py-3 px-2 rounded-xl text-xs font-bold border transition text-center ${paymentMethod === 'QRIS' ? 'bg-white text-black border-white shadow-md' : 'bg-inner text-neutral-400 border-neutral-800'}`}
                         >
                           <div>QRIS/Transfer</div>
                           <span className="text-[9px] opacity-70 font-normal">tidak masuk laci</span>
@@ -2211,9 +2378,9 @@ export default function App() {
                 </div>
 
                 {/* Hasil Kerja / Pendapatan Kapster (Otomatis Terkalkulasi untuk Kapster) */}
-                <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-4">
+                <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-4">
                   <h3 className="text-sm font-bold text-white">Hasil Kerja & Pendapatan Anda Hari Ini</h3>
-                  <div className="bg-black border border-amber-500/30 rounded-xl p-4 space-y-2">
+                  <div className="bg-inner border border-amber-500/30 rounded-xl p-4 space-y-2">
                     <p className="text-xs font-bold text-amber-400">TOTAL SEMUA KAPSTER ({activeDateForView})</p>
                     {renderReceipt(receiptForAll(activeDateForView))}
                   </div>
@@ -2228,7 +2395,7 @@ export default function App() {
                       if (!isMySelf && !canViewOtherEarnings) return null;
 
                       return (
-                        <div key={emp.name} className="bg-black border border-neutral-800 rounded-xl p-4 space-y-2">
+                        <div key={emp.name} className="bg-inner border border-neutral-800 rounded-xl p-4 space-y-2">
                           <div className="flex justify-between items-center">
                             <span className="font-black text-white uppercase text-sm">{emp.name} {isMySelf && <span className="text-[10px] bg-amber-500 text-black px-1.5 py-0.5 rounded font-bold ml-1">ANDA</span>}</span>
                             <span className="text-xs font-bold text-amber-400 bg-amber-500/10 px-2.5 py-0.5 rounded-full">
@@ -2275,10 +2442,10 @@ export default function App() {
                   const otherOut = sum(ex) - rows.reduce((x, r) => x + r.keluar, 0);
                   const total = sum(tx) - sum(ex) - sum(sv);
                   return (
-                    <div className="bg-[#141414] border border-emerald-500/40 rounded-2xl p-5 shadow-xl space-y-3">
+                    <div className="bg-card border border-emerald-500/40 rounded-2xl p-5 shadow-xl space-y-3">
                       <h3 className="text-sm font-bold text-emerald-400 flex items-center gap-2"><Banknote size={16} /> Uang di Laci per Kapster ({d})</h3>
                       {rows.map(r => (
-                        <div key={r.name} className="bg-black border border-neutral-800 rounded-xl p-3 space-y-1">
+                        <div key={r.name} className="bg-inner border border-neutral-800 rounded-xl p-3 space-y-1">
                           <div className="flex justify-between items-center">
                             <span className="font-black text-white uppercase text-sm">{r.name}</span>
                             <span className={`font-black text-lg ${r.laci >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{rp(r.laci)}</span>
@@ -2304,7 +2471,7 @@ export default function App() {
             )}
 
             {employeeSubTab === 'riwayat' && (
-              <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-4">
+              <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-4">
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
                   <Trash2 size={16} className="text-red-400" /> Riwayat Transaksi & Penghapusan
                 </h3>
@@ -2332,7 +2499,7 @@ export default function App() {
             )}
 
             {employeeSubTab === 'nabung' && (
-              <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-5">
+              <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-5">
                 <div className="flex justify-between items-center">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <Banknote size={16} className="text-emerald-400" /> Nabung untuk Bayar Ruko
@@ -2342,17 +2509,17 @@ export default function App() {
                   </span>
                 </div>
                 <div className="space-y-2">
-                  <div className="w-full h-3 bg-black rounded-full overflow-hidden border border-neutral-800">
+                  <div className="w-full h-3 bg-inner rounded-full overflow-hidden border border-neutral-800">
                     <div className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400" style={{ width: `${progressTabungan}%` }}></div>
                   </div>
                   <p className="text-[11px] text-neutral-400">{progressTabungan.toFixed(1)}% dari target Rp {targetTabungan.toLocaleString()} (sampai 28 Feb 2027)</p>
                 </div>
-                <div className="bg-black border border-neutral-800 rounded-xl p-4 space-y-1">
+                <div className="bg-inner border border-neutral-800 rounded-xl p-4 space-y-1">
                   <p className="text-xs text-neutral-400">{todayIsMonday ? 'Hari ini Senin: libur nabung.' : 'Target nabung hari ini:'}</p>
                   {!todayIsMonday && <p className="text-xl font-black text-amber-400">Rp {targetPerDay.toLocaleString()}</p>}
                   <p className="text-[11px] text-neutral-500">Sudah ditabung hari ini: Rp {savedToday.toLocaleString()}</p>
                 </div>
-                <form onSubmit={handleAddSaving} className="space-y-3 bg-black p-4 rounded-xl border border-neutral-800">
+                <form onSubmit={handleAddSaving} className="space-y-3 bg-inner p-4 rounded-xl border border-neutral-800">
                   <p className="text-xs font-bold text-emerald-400">Setor Tabungan Ruko ({transactionDate})</p>
                   <select name="savingName" defaultValue="" className="w-full bg-neutral-900 border border-neutral-800 rounded-xl p-3 text-xs text-white outline-none capitalize">
                     <option value="">Umum (tanpa nama)</option>
@@ -2360,7 +2527,7 @@ export default function App() {
                       <option key={emp.name} value={emp.name}>{emp.name.toUpperCase()}</option>
                     ))}
                   </select>
-                  <MoneyInput name="savingAmount" placeholder="Nominal (Rp)" className="w-full bg-black border border-neutral-800 rounded-xl p-3 text-xs text-white outline-none" required />
+                  <MoneyInput name="savingAmount" placeholder="Nominal (Rp)" className="w-full bg-inner border border-neutral-800 rounded-xl p-3 text-xs text-white outline-none" required />
                   <button type="submit" disabled={busy} className="w-full py-3 bg-emerald-500/20 text-emerald-400 font-bold rounded-xl border border-emerald-500/30 hover:bg-emerald-500/30 transition text-xs disabled:opacity-60">
                     + Simpan Tabungan
                   </button>
@@ -2369,7 +2536,7 @@ export default function App() {
                   <p className="text-xs font-bold text-neutral-400 uppercase">Riwayat Setoran</p>
                   {savings.length === 0 && <p className="text-xs text-neutral-500">Belum ada setoran.</p>}
                   {savings.slice(0, 15).map(sv => (
-                    <div key={sv.id} className="flex justify-between bg-black border border-neutral-800 rounded-xl px-3 py-2 text-xs">
+                    <div key={sv.id} className="flex justify-between bg-inner border border-neutral-800 rounded-xl px-3 py-2 text-xs">
                       <span className="text-neutral-400">{sv.date}{sv.saver_name && <b className="ml-2 text-white uppercase">{sv.saver_name}</b>}</span>
                       <span className="font-bold text-emerald-400">Rp {sv.amount.toLocaleString()}</span>
                     </div>
@@ -2379,7 +2546,7 @@ export default function App() {
             )}
 
             {employeeSubTab === 'voucher' && (
-              <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-5">
+              <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-5">
                 <div className="flex justify-between items-center">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <Ticket size={16} className="text-sky-400" /> Laporan Voucher
@@ -2392,7 +2559,7 @@ export default function App() {
                   Isi ini kalau pelanggan membayar pakai voucher. Kapster menerima tunai Rp {VOUCHER_FEE.toLocaleString('id-ID')} per voucher, jadi uang tunai di laci kapster otomatis berkurang.
                 </p>
 
-                <form onSubmit={handleAddVoucher} className="space-y-3 bg-black p-4 rounded-xl border border-neutral-800">
+                <form onSubmit={handleAddVoucher} className="space-y-3 bg-inner p-4 rounded-xl border border-neutral-800">
                   <p className="text-xs font-bold text-sky-400">Catat Voucher Baru ({transactionDate})</p>
                   <div>
                     <label className="block text-[11px] text-neutral-400 mb-1">Kapster yang Melayani</label>
@@ -2466,7 +2633,7 @@ export default function App() {
             )}
 
             {employeeSubTab === 'pengeluaran' && (
-              <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-5">
+              <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-5">
                 <div className="flex justify-between items-center">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <Receipt size={16} className="text-amber-400" /> Layout Laporan Pengeluaran
@@ -2476,7 +2643,7 @@ export default function App() {
                   </span>
                 </div>
 
-                <form onSubmit={handleAddExpense} className="space-y-3 bg-black p-4 rounded-xl border border-neutral-800">
+                <form onSubmit={handleAddExpense} className="space-y-3 bg-inner p-4 rounded-xl border border-neutral-800">
                   <p className="text-xs font-bold text-amber-400">Catat Pengeluaran Baru</p>
                   <div>
                     <label className="block text-[11px] text-neutral-400 mb-1">Siapa yang Mengeluarkan?</label>
@@ -2497,7 +2664,7 @@ export default function App() {
                     <div className="grid grid-cols-2 gap-2">
                       {['Tunai', 'QRIS'].map(m => (
                         <button key={m} type="button" onClick={() => setExpensePayment(m)}
-                          className={`py-2 rounded-xl text-xs font-bold border ${expensePayment === m ? 'bg-amber-500 text-black border-amber-500' : 'bg-black text-neutral-400 border-neutral-800'}`}>{m}</button>
+                          className={`py-2 rounded-xl text-xs font-bold border ${expensePayment === m ? 'bg-amber-500 text-black border-amber-500' : 'bg-inner text-neutral-400 border-neutral-800'}`}>{m}</button>
                       ))}
                     </div>
                   </div>
@@ -2559,33 +2726,34 @@ export default function App() {
 
               return (
                 <div className="space-y-6">
-                  <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl flex justify-between items-center flex-wrap gap-3">
+                  <div className="bg-card border border-line rounded-2xl p-5 shadow-xl flex justify-between items-center flex-wrap gap-3">
                     <h2 className="text-lg font-bold text-amber-400 flex items-center gap-2">
-                      <Scissors size={18} /> Transaksi ({posFilter})
+                      <Scissors size={18} /> Transaksi ({pn(posFilter)})
                     </h2>
-                    <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="bg-black border border-neutral-800 p-2.5 rounded-xl text-white outline-none text-sm font-bold" />
+                    <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="bg-inner border border-neutral-800 p-2.5 rounded-xl text-white outline-none text-sm font-bold" />
                   </div>
 
                   {/* Period Filter Buttons for POS / Transactions */}
-                  <div className="bg-[#141414] border border-[#262626] rounded-2xl p-4 shadow-xl space-y-3">
+                  <div className="bg-card border border-line rounded-2xl p-4 shadow-xl space-y-3">
                     <p className="text-xs font-bold text-neutral-400 uppercase">Filter Periode Transaksi:</p>
-                    <div className="grid grid-cols-3 gap-2">
-                      {['harian', 'mingguan', 'bulanan'].map(range => (
+                    <div className="grid grid-cols-4 gap-2">
+                      {['harian', 'mingguan', 'bulanan', 'atur'].map(range => (
                         <button
-                          key={range}
+                          key={PERIOD_BTN[range]}
                           type="button"
                           onClick={() => setPosFilter(range)}
-                          className={`py-2.5 rounded-xl text-xs font-bold border capitalize transition ${posFilter === range ? 'bg-amber-500 text-black border-amber-500' : 'bg-black text-neutral-400 border-neutral-800'}`}
+                          className={`py-2.5 rounded-xl text-xs font-bold border capitalize transition ${posFilter === range ? 'bg-amber-500 text-black border-amber-500' : 'bg-inner text-neutral-400 border-neutral-800'}`}
                         >
-                          {range}
+                          {PERIOD_BTN[range]}
                         </button>
                       ))}
                     </div>
+{renderRangeBox(posFilter)}
                   </div>
 
-                  <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-4">
+                  <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-4">
                     <div className="flex justify-between items-center">
-                      <h3 className="text-sm font-bold text-white">Daftar Transaksi ({posFilter.toUpperCase()})</h3>
+                      <h3 className="text-sm font-bold text-white">Daftar Transaksi ({pn(posFilter).toUpperCase()})</h3>
                       <span className="text-xs font-bold text-amber-500 bg-amber-500/10 px-3 py-1 rounded-full">
                         Rp {totalPosSales.toLocaleString()}
                       </span>
@@ -2638,15 +2806,15 @@ export default function App() {
                   {(() => {
                     const dl = deletedLog.filter(r => expInRange({ date: r.deleted_on }, posFilter, selectedDate));
                     return (
-                      <div className="bg-[#141414] border border-red-500/30 rounded-2xl p-5 shadow-xl space-y-3">
+                      <div className="bg-card border border-red-500/30 rounded-2xl p-5 shadow-xl space-y-3">
                         <div className="flex justify-between items-center">
-                          <h3 className="text-sm font-bold text-red-400 flex items-center gap-2"><Trash2 size={15} /> Transaksi Dihapus ({posFilter.toUpperCase()})</h3>
+                          <h3 className="text-sm font-bold text-red-400 flex items-center gap-2"><Trash2 size={15} /> Transaksi Dihapus ({pn(posFilter).toUpperCase()})</h3>
                           <span className="text-xs font-bold text-red-400 bg-red-500/10 px-3 py-1 rounded-full">{dl.length} data</span>
                         </div>
                         {dl.length === 0 ? (
                           <p className="text-xs text-neutral-500">Tidak ada transaksi yang dihapus pada periode ini.</p>
                         ) : dl.map(r => (
-                          <div key={r.id} className="bg-black border border-neutral-800 rounded-xl p-3 space-y-1 text-xs">
+                          <div key={r.id} className="bg-inner border border-neutral-800 rounded-xl p-3 space-y-1 text-xs">
                             <div className="flex justify-between">
                               <span className="font-bold text-white uppercase">{r.employee} • <span className="text-amber-400 normal-case">{r.service}</span></span>
                               <span className="font-black text-red-400">Rp {Number(r.amount).toLocaleString()}</span>
@@ -2679,71 +2847,72 @@ export default function App() {
 
               return (
                 <div className="space-y-6">
-                  <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl flex justify-between items-center flex-wrap gap-3">
+                  <div className="bg-card border border-line rounded-2xl p-5 shadow-xl flex justify-between items-center flex-wrap gap-3">
                     <h2 className="text-lg font-bold text-amber-400 flex items-center gap-2">
                       <Wallet size={18} /> Manajemen Kas & Pengeluaran
                     </h2>
-                    <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="bg-black border border-neutral-800 p-2.5 rounded-xl text-white outline-none text-sm font-bold" />
+                    <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="bg-inner border border-neutral-800 p-2.5 rounded-xl text-white outline-none text-sm font-bold" />
                   </div>
 
                   {/* Period Filter Buttons for Kas */}
-                  <div className="bg-[#141414] border border-[#262626] rounded-2xl p-4 shadow-xl space-y-3">
+                  <div className="bg-card border border-line rounded-2xl p-4 shadow-xl space-y-3">
                     <p className="text-xs font-bold text-neutral-400 uppercase">Filter Periode Kas:</p>
-                    <div className="grid grid-cols-3 gap-2">
-                      {['harian', 'mingguan', 'bulanan'].map(range => (
+                    <div className="grid grid-cols-4 gap-2">
+                      {['harian', 'mingguan', 'bulanan', 'atur'].map(range => (
                         <button
-                          key={range}
+                          key={PERIOD_BTN[range]}
                           type="button"
                           onClick={() => setKasFilter(range)}
-                          className={`py-2.5 rounded-xl text-xs font-bold border capitalize transition ${kasFilter === range ? 'bg-amber-500 text-black border-amber-500' : 'bg-black text-neutral-400 border-neutral-800'}`}
+                          className={`py-2.5 rounded-xl text-xs font-bold border capitalize transition ${kasFilter === range ? 'bg-amber-500 text-black border-amber-500' : 'bg-inner text-neutral-400 border-neutral-800'}`}
                         >
-                          {range}
+                          {PERIOD_BTN[range]}
                         </button>
                       ))}
                     </div>
+{renderRangeBox(kasFilter)}
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-3">
-                      <p className="text-xs text-neutral-400 font-bold uppercase">Uang Tunai di Laci ({kasFilter})</p>
+                    <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-3">
+                      <p className="text-xs text-neutral-400 font-bold uppercase">Uang Tunai di Laci ({pn(kasFilter)})</p>
                       <h3 className="text-2xl font-black text-emerald-400">Rp {kDrawer.toLocaleString()}</h3>
                       <p className="text-[11px] text-neutral-500">Tunai Masuk: Rp {kTunai.toLocaleString()} | Pengeluaran: -Rp {kExp.toLocaleString()}</p>
                     </div>
-                    <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-3">
-                      <p className="text-xs text-neutral-400 font-bold uppercase">Total QRIS / Transfer ({kasFilter})</p>
+                    <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-3">
+                      <p className="text-xs text-neutral-400 font-bold uppercase">Total QRIS / Transfer ({pn(kasFilter)})</p>
                       <h3 className="text-2xl font-black text-blue-400">Rp {kQris.toLocaleString()}</h3>
                       <p className="text-[11px] text-neutral-500">Tidak masuk ke laci kasir fisik</p>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-2">
-                      <p className="text-xs text-neutral-400 font-bold">TOTAL OMSET ({kasFilter.toUpperCase()})</p>
+                    <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-2">
+                      <p className="text-xs text-neutral-400 font-bold">TOTAL OMSET ({pn(kasFilter).toUpperCase()})</p>
                       <h3 className="text-xl font-black text-amber-500">Rp {kSales.toLocaleString()}</h3>
                     </div>
-                    <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-2">
-                      <p className="text-xs text-neutral-400 font-bold">TOTAL PENGELUARAN ({kasFilter.toUpperCase()})</p>
+                    <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-2">
+                      <p className="text-xs text-neutral-400 font-bold">TOTAL PENGELUARAN ({pn(kasFilter).toUpperCase()})</p>
                       <h3 className="text-xl font-black text-red-400">-Rp {kExp.toLocaleString()}</h3>
                     </div>
-                    <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-2">
-                      <p className="text-xs text-neutral-400 font-bold">PENDAPATAN BERSIH ({kasFilter.toUpperCase()})</p>
+                    <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-2">
+                      <p className="text-xs text-neutral-400 font-bold">PENDAPATAN BERSIH ({pn(kasFilter).toUpperCase()})</p>
                       <h3 className="text-xl font-black text-emerald-400">Rp {kNet.toLocaleString()}</h3>
                     </div>
                   </div>
 
                   {/* LAPORAN PENDAPATAN BERSIH: TUNAI & QRIS DIPISAH */}
-                  <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-3">
+                  <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-3">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      <TrendingUp size={16} className="text-emerald-400" /> Pendapatan Bersih Tunai & QRIS ({kasFilter})
+                      <TrendingUp size={16} className="text-emerald-400" /> Pendapatan Bersih Tunai & QRIS ({pn(kasFilter)})
                     </h3>
                     <div className="grid grid-cols-2 gap-3">
-                      <div className="bg-black border border-neutral-800 rounded-xl p-3 space-y-1">
+                      <div className="bg-inner border border-neutral-800 rounded-xl p-3 space-y-1">
                         <p className="text-[11px] font-bold text-neutral-400 flex items-center gap-1"><Banknote size={12} /> TUNAI</p>
                         <p className="text-[11px] text-neutral-500">Masuk Rp {kTunai.toLocaleString()}</p>
                         <p className="text-[11px] text-red-400">Pengeluaran -Rp {kExpTunai.toLocaleString()}</p>
                         <p className="text-base font-black text-emerald-400">Rp {(kTunai - kExpTunai).toLocaleString()}</p>
                       </div>
-                      <div className="bg-black border border-neutral-800 rounded-xl p-3 space-y-1">
+                      <div className="bg-inner border border-neutral-800 rounded-xl p-3 space-y-1">
                         <p className="text-[11px] font-bold text-neutral-400 flex items-center gap-1"><CreditCard size={12} /> QRIS</p>
                         <p className="text-[11px] text-neutral-500">Masuk Rp {kQris.toLocaleString()}</p>
                         <p className="text-[11px] text-red-400">Pengeluaran -Rp {kExpQris.toLocaleString()}</p>
@@ -2754,7 +2923,7 @@ export default function App() {
                   </div>
 
                   {/* REKAP PENGELUARAN OWNER vs KAPSTER */}
-                  <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-3">
+                  <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-3">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
                       <Receipt size={16} className="text-amber-400" /> Rekap Pengeluaran: Owner vs Kapster
                     </h3>
@@ -2766,11 +2935,11 @@ export default function App() {
                           </tr>
                         </thead>
                         <tbody>
-                          {['harian', 'mingguan', 'bulanan'].map(r => {
+                          {withAtur(['harian', 'mingguan', 'bulanan'], kasFilter).map(r => {
                             const x = expSplit(r, selectedDate);
                             return (
                               <tr key={r} className="border-t border-neutral-800 text-white">
-                                <td className="py-2 capitalize font-bold">{r}<span className="block text-[10px] font-normal text-neutral-500 normal-case">{periodLabel(r, selectedDate)}</span></td>
+                                <td className="py-2 capitalize font-bold">{periodName(r)}<span className="block text-[10px] font-normal text-neutral-500 normal-case">{periodLabel(r, selectedDate)}</span></td>
                                 <td className="py-2 text-right">Rp {x.owner.toLocaleString()}</td>
                                 <td className="py-2 text-right">Rp {x.kapster.toLocaleString()}</td>
                                 <td className="py-2 text-right">Rp {x.umum.toLocaleString()}</td>
@@ -2787,9 +2956,9 @@ export default function App() {
                       const names = Object.keys(per);
                       return names.length > 0 && (
                         <div className="space-y-1 pt-1">
-                          <p className="text-[11px] font-bold text-neutral-400 uppercase">Per orang ({kasFilter})</p>
+                          <p className="text-[11px] font-bold text-neutral-400 uppercase">Per orang ({pn(kasFilter)})</p>
                           {names.map(n => (
-                            <div key={n} className="flex justify-between text-xs bg-black border border-neutral-800 rounded-lg px-3 py-2">
+                            <div key={n} className="flex justify-between text-xs bg-inner border border-neutral-800 rounded-lg px-3 py-2">
                               <span className="text-white">{n === 'OWNER' ? 'OWNER' : n === 'UMUM' ? 'UMUM' : `Kapster ${n}`}</span>
                               <span className="font-bold text-red-400">Rp {per[n].toLocaleString()}</span>
                             </div>
@@ -2801,10 +2970,10 @@ export default function App() {
                   </div>
 
                   {/* RINCIAN PENGELUARAN + ALASAN (harian / mingguan / bulanan) */}
-                  <div className="bg-[#141414] border border-red-500/30 rounded-2xl p-5 shadow-xl space-y-4">
+                  <div className="bg-card border border-red-500/30 rounded-2xl p-5 shadow-xl space-y-4">
                     <div className="flex justify-between items-center flex-wrap gap-2">
                       <h3 className="text-sm font-bold text-red-400 flex items-center gap-2">
-                        <Receipt size={16} /> Rincian Pengeluaran & Alasan ({kasFilter})
+                        <Receipt size={16} /> Rincian Pengeluaran & Alasan ({pn(kasFilter)})
                       </h3>
                       <span className="text-xs font-bold text-red-400 bg-red-500/10 px-3 py-1 rounded-full">
                         {kasFilteredExp.length} data • -Rp {kExp.toLocaleString()}
@@ -2823,13 +2992,13 @@ export default function App() {
                           </tr>
                         </thead>
                         <tbody>
-                          {['harian', 'mingguan', 'bulanan'].map(r => {
+                          {withAtur(['harian', 'mingguan', 'bulanan'], kasFilter).map(r => {
                             const list = expenses.filter(e => expInRange(e, r, selectedDate));
                             const tn = list.filter(e => expMethod(e) === 'Tunai').reduce((sm, e) => sm + e.amount, 0);
                             const qr = list.filter(e => expMethod(e) === 'QRIS').reduce((sm, e) => sm + e.amount, 0);
                             return (
                               <tr key={r} className={`border-t border-neutral-800 ${r === kasFilter ? 'text-amber-400' : 'text-white'}`}>
-                                <td className="py-2 capitalize font-bold">{r}</td>
+                                <td className="py-2 capitalize font-bold">{periodName(r)}</td>
                                 <td className="py-2 text-right">{list.length}x</td>
                                 <td className="py-2 text-right">Rp {tn.toLocaleString()}</td>
                                 <td className="py-2 text-right">Rp {qr.toLocaleString()}</td>
@@ -2848,7 +3017,7 @@ export default function App() {
                         [...kasFilteredExp]
                           .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.expense_time || '').localeCompare(a.expense_time || ''))
                           .map(e => (
-                            <div key={e.id} className="bg-black border border-neutral-800 rounded-xl p-3 text-xs space-y-1">
+                            <div key={e.id} className="bg-inner border border-neutral-800 rounded-xl p-3 text-xs space-y-1">
                               <div className="flex justify-between items-start gap-3">
                                 <div className="space-y-1">
                                   <p className="text-[10px] font-mono text-neutral-400">{e.date} • {e.expense_time || '-'}</p>
@@ -2870,14 +3039,14 @@ export default function App() {
                     <p className="text-[10px] text-neutral-500">Mengikuti filter periode Kas di atas (harian / mingguan / bulanan) dan tanggal terpilih.</p>
                   </div>
 
-                  <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-4">
+                  <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-4">
                     <h3 className="text-sm font-bold text-white">Catat Pengeluaran Baru</h3>
                     <form onSubmit={handleAddExpense} className="space-y-3">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <select 
                           value={expenseSpender}
                           onChange={(e) => setExpenseSpender(e.target.value)}
-                          className="bg-black border border-neutral-800 rounded-xl p-3 text-xs text-white capitalize outline-none"
+                          className="bg-inner border border-neutral-800 rounded-xl p-3 text-xs text-white capitalize outline-none"
                         >
                           <option value="owner">Pengeluaran Owner</option>
                           <option value="umum">Pengeluaran Umum</option>
@@ -2889,7 +3058,7 @@ export default function App() {
                           placeholder="Nominal (Rp)"
                           value={expenseAmount} 
                           onChange={(e) => setExpenseAmount(e.target.value)} 
-                          className="bg-black border border-neutral-800 rounded-xl p-3 text-xs text-white outline-none" 
+                          className="bg-inner border border-neutral-800 rounded-xl p-3 text-xs text-white outline-none" 
                           required 
                         />
                       </div>
@@ -2898,7 +3067,7 @@ export default function App() {
                     <div className="grid grid-cols-2 gap-2">
                       {['Tunai', 'QRIS'].map(m => (
                         <button key={m} type="button" onClick={() => setExpensePayment(m)}
-                          className={`py-2 rounded-xl text-xs font-bold border ${expensePayment === m ? 'bg-amber-500 text-black border-amber-500' : 'bg-black text-neutral-400 border-neutral-800'}`}>{m}</button>
+                          className={`py-2 rounded-xl text-xs font-bold border ${expensePayment === m ? 'bg-amber-500 text-black border-amber-500' : 'bg-inner text-neutral-400 border-neutral-800'}`}>{m}</button>
                       ))}
                     </div>
                   </div>
@@ -2907,7 +3076,7 @@ export default function App() {
                         placeholder="Alasan / Keterangan Pengeluaran" 
                         value={expenseDesc} 
                         onChange={(e) => setExpenseDesc(e.target.value)} 
-                        className="w-full bg-black border border-neutral-800 rounded-xl p-3 text-xs text-white outline-none" 
+                        className="w-full bg-inner border border-neutral-800 rounded-xl p-3 text-xs text-white outline-none" 
                         required 
                       />
                       <button type="submit" disabled={busy} className="w-full py-3 bg-red-500/20 text-red-400 font-bold rounded-xl border border-red-500/30 hover:bg-red-500/30 transition text-xs disabled:opacity-60">
@@ -2922,28 +3091,29 @@ export default function App() {
             {/* 3. GAJI TAB */}
             {activeTab === 'gaji' && (
               <div className="space-y-6">
-                <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl flex justify-between items-center flex-wrap gap-3">
+                <div className="bg-card border border-line rounded-2xl p-5 shadow-xl flex justify-between items-center flex-wrap gap-3">
                   <h2 className="text-lg font-bold text-amber-400 flex items-center gap-2">
                     <Users size={18} /> Skema Gaji & Slip Kapster
                   </h2>
-                  <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="bg-black border border-neutral-800 p-2.5 rounded-xl text-white outline-none text-sm font-bold" />
+                  <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="bg-inner border border-neutral-800 p-2.5 rounded-xl text-white outline-none text-sm font-bold" />
                 </div>
 
                 {/* Period Filter Buttons for Gaji */}
-                <div className="bg-[#141414] border border-[#262626] rounded-2xl p-4 shadow-xl space-y-3">
+                <div className="bg-card border border-line rounded-2xl p-4 shadow-xl space-y-3">
                   <p className="text-xs font-bold text-neutral-400 uppercase">Filter Periode Gaji & Rekapan:</p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {['harian', 'mingguan', 'bulanan'].map(range => (
+                  <div className="grid grid-cols-4 gap-2">
+                    {['harian', 'mingguan', 'bulanan', 'atur'].map(range => (
                       <button
-                        key={range}
+                        key={PERIOD_BTN[range]}
                         type="button"
                         onClick={() => setGajiFilter(range)}
-                        className={`py-2.5 rounded-xl text-xs font-bold border capitalize transition ${gajiFilter === range ? 'bg-amber-500 text-black border-amber-500' : 'bg-black text-neutral-400 border-neutral-800'}`}
+                        className={`py-2.5 rounded-xl text-xs font-bold border capitalize transition ${gajiFilter === range ? 'bg-amber-500 text-black border-amber-500' : 'bg-inner text-neutral-400 border-neutral-800'}`}
                       >
-                        {range}
+                        {PERIOD_BTN[range]}
                       </button>
                     ))}
                   </div>
+{renderRangeBox(gajiFilter)}
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2955,7 +3125,7 @@ export default function App() {
                     const computedSalary = (stats.total * kapsterPercentage) / 100;
 
                     return (
-                      <div key={emp.name} className="bg-[#141414] border border-[#262626] rounded-2xl p-6 shadow-xl space-y-4">
+                      <div key={emp.name} className="bg-card border border-line rounded-2xl p-6 shadow-xl space-y-4">
                         <div className="flex justify-between items-center">
                           <h3 className="text-xl font-black uppercase text-white">{emp.name}</h3>
                           <span className="text-xs font-bold bg-amber-500/10 text-amber-400 px-3 py-1 rounded-full border border-amber-500/20">
@@ -2996,23 +3166,23 @@ export default function App() {
             {/* 4. REKAP TAB */}
             {activeTab === 'recap' && (
               <div className="space-y-6">
-                <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl flex justify-between items-center">
+                <div className="bg-card border border-line rounded-2xl p-5 shadow-xl flex justify-between items-center">
                   <h2 className="text-lg font-bold text-amber-400 flex items-center gap-2">
                     <TrendingUp size={18} /> Rekap Keuangan & Tren Omset
                   </h2>
-                  <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="bg-black border border-neutral-800 p-2.5 rounded-xl text-white outline-none text-sm font-bold" />
+                  <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="bg-inner border border-neutral-800 p-2.5 rounded-xl text-white outline-none text-sm font-bold" />
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-2">
+                  <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-2">
                     <p className="text-xs text-neutral-400 font-bold">TOTAL OMSET</p>
                     <h3 className="text-2xl font-black text-amber-500">Rp {totalSales.toLocaleString()}</h3>
                   </div>
-                  <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-2">
+                  <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-2">
                     <p className="text-xs text-neutral-400 font-bold">TOTAL PENGELUARAN</p>
                     <h3 className="text-2xl font-black text-red-400">- Rp {totalExpenseAmount.toLocaleString()}</h3>
                   </div>
-                  <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-2">
+                  <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-2">
                     <p className="text-xs text-neutral-400 font-bold">PENDAPATAN BERSIH</p>
                     <h3 className="text-2xl font-black text-emerald-400">Rp {netIncome.toLocaleString()}</h3>
                   </div>
@@ -3022,31 +3192,32 @@ export default function App() {
                   const r = methodReport(recapFilter, selectedDate);
                   const Row = ({ label, v, cls }) => (<div className="flex justify-between text-xs"><span className="text-neutral-400">{label}</span><span className={`font-bold ${cls || 'text-white'}`}>Rp {v.toLocaleString()}</span></div>);
                   return (
-                    <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-4">
+                    <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-4">
                       <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                        <Wallet size={16} className="text-amber-400" /> Rekap Tunai & QRIS ({recapFilter})
+                        <Wallet size={16} className="text-amber-400" /> Rekap Tunai & QRIS ({pn(recapFilter)})
                       </h3>
-                      <div className="grid grid-cols-3 gap-2">
-                        {['harian', 'mingguan', 'bulanan'].map(x => (
+                      <div className="grid grid-cols-4 gap-2">
+                        {['harian', 'mingguan', 'bulanan', 'atur'].map(x => (
                           <button key={x} type="button" onClick={() => setRecapFilter(x)}
-                            className={`py-2 rounded-xl text-xs font-bold border capitalize transition ${recapFilter === x ? 'bg-amber-500 text-black border-amber-500' : 'bg-black text-neutral-400 border-neutral-800'}`}>{x}</button>
+                            className={`py-2 rounded-xl text-xs font-bold border capitalize transition ${recapFilter === x ? 'bg-amber-500 text-black border-amber-500' : 'bg-inner text-neutral-400 border-neutral-800'}`}>{PERIOD_BTN[x]}</button>
                         ))}
                       </div>
+{renderRangeBox(recapFilter)}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="bg-black border border-neutral-800 rounded-xl p-4 space-y-2">
+                        <div className="bg-inner border border-neutral-800 rounded-xl p-4 space-y-2">
                           <p className="text-xs font-bold text-neutral-300 flex items-center gap-1"><Banknote size={13} /> TUNAI</p>
                           <Row label="Pendapatan tunai" v={r.inT} cls="text-amber-400" />
                           <Row label="Pengeluaran tunai" v={r.outT} cls="text-red-400" />
                           <div className="border-t border-neutral-800 pt-2"><Row label="Bersih tunai" v={r.netT} cls="text-emerald-400" /></div>
                         </div>
-                        <div className="bg-black border border-neutral-800 rounded-xl p-4 space-y-2">
+                        <div className="bg-inner border border-neutral-800 rounded-xl p-4 space-y-2">
                           <p className="text-xs font-bold text-neutral-300 flex items-center gap-1"><CreditCard size={13} /> QRIS</p>
                           <Row label="Pendapatan QRIS" v={r.inQ} cls="text-amber-400" />
                           <Row label="Pengeluaran QRIS" v={r.outQ} cls="text-red-400" />
                           <div className="border-t border-neutral-800 pt-2"><Row label="Bersih QRIS" v={r.netQ} cls="text-emerald-400" /></div>
                         </div>
                       </div>
-                      <div className="flex justify-between items-center bg-black border border-emerald-500/30 rounded-xl px-4 py-3">
+                      <div className="flex justify-between items-center bg-inner border border-emerald-500/30 rounded-xl px-4 py-3">
                         <span className="text-xs font-bold text-neutral-300">TOTAL BERSIH (TUNAI + QRIS)</span>
                         <span className="text-lg font-black text-emerald-400">Rp {r.net.toLocaleString()}</span>
                       </div>
@@ -3058,17 +3229,17 @@ export default function App() {
                 {(() => {
                   const r = methodReport(recapFilter, selectedDate);
                   const tab = savings.filter(x => expInRange(x, recapFilter, selectedDate)).reduce((sm, x) => sm + x.amount, 0);
-                  return renderLaciCard(`Uang di Laci (${recapFilter})`, { inT: r.inT, inQ: r.inQ, outT: r.outT, outQ: r.outQ, tab });
+                  return renderLaciCard(`Uang di Laci (${pn(recapFilter)})`, { inT: r.inT, inQ: r.inQ, outT: r.outT, outQ: r.outQ, tab });
                 })()}
 
-                {renderKapsterLaciTable(`Hitungan Laci per Kapster (${recapFilter})`, recapFilter, selectedDate)}
+                {renderKapsterLaciTable(`Hitungan Laci per Kapster (${pn(recapFilter)})`, recapFilter, selectedDate)}
 
                 {/* WEEKLY TREND CHART */}
-                <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-4">
+                <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-4">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <TrendingUp size={16} className="text-amber-500" /> Grafik Tren Omset 7 Hari Terakhir
                   </h3>
-                  <div className="p-4 bg-black border border-neutral-800 rounded-xl space-y-4">
+                  <div className="p-4 bg-inner border border-neutral-800 rounded-xl space-y-4">
                     <div className="flex items-end justify-between gap-2 h-40 pt-6 px-2 border-b border-neutral-800">
                       {weeklyTrend.map((w, idx) => {
                         const heightPercent = Math.max((w.omset / maxWeeklyOmset) * 100, 10);
@@ -3091,30 +3262,31 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-4">
+                <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-4">
                   <h3 className="text-sm font-bold text-neutral-300 flex items-center gap-2">
                     <FileSpreadsheet size={16} className="text-emerald-400" /> Export Laporan Excel & WhatsApp
                   </h3>
                   <p className="text-[11px] text-neutral-500">Cadangan data lengkap terakhir: <b className={daysSinceBackup >= 7 ? 'text-amber-400' : 'text-neutral-300'}>{lastBackup}</b> ({daysSinceBackup === 0 ? 'hari ini' : daysSinceBackup + ' hari lalu'}). Tekan <b className="text-neutral-300">Cadangkan SEMUA Data</b> di bawah untuk mencadangkan (tombol Excel periode di bawahnya hanya laporan).</p>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {['harian', 'mingguan', 'bulanan', 'semua'].map(range => (
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                    {['harian', 'mingguan', 'bulanan', 'atur', 'semua'].map(range => (
                       <button
                         key={range}
                         type="button"
                         onClick={() => setExportRange(range)}
-                        className={`py-2.5 rounded-xl text-xs font-bold border capitalize transition ${exportRange === range ? 'bg-amber-500 text-black border-amber-500' : 'bg-black text-neutral-400 border-neutral-800'}`}
+                        className={`py-2.5 rounded-xl text-xs font-bold border capitalize transition ${exportRange === range ? 'bg-amber-500 text-black border-amber-500' : 'bg-inner text-neutral-400 border-neutral-800'}`}
                       >
-                        {range}
+                        {PERIOD_BTN[range]}
                       </button>
                     ))}
                   </div>
+{renderRangeBox(exportRange)}
                   <p className="text-[11px] text-neutral-400">Periode laporan: <b className="text-amber-400">{periodLabel(exportRange, selectedDate)}</b>{exportRange === 'mingguan' ? ' (7 hari terakhir)' : ''}</p>
                   <button onClick={exportFullBackup} disabled={backingUp} className="w-full flex items-center justify-center gap-2 p-3.5 bg-amber-500 text-black border border-amber-400 rounded-xl font-extrabold text-xs disabled:opacity-60">
                     <Download size={18} /> {backingUp ? 'Mengunduh semua data…' : 'Cadangkan SEMUA Data (lengkap)'}
                   </button>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                     <button onClick={() => exportToExcel()} className="flex items-center justify-center gap-2 p-3.5 bg-emerald-600/15 text-emerald-400 border border-emerald-500/30 rounded-xl font-bold text-xs">
-                      <Download size={18} /> Download Excel ({exportRange})
+                      <Download size={18} /> Download Excel ({pn(exportRange)})
                     </button>
                     <button onClick={sendReportWA} className="flex items-center justify-center gap-2 p-3.5 bg-[#25D366]/15 text-[#25D366] border border-[#25D366]/30 rounded-xl font-bold text-xs">
                       <Share2 size={18} /> Kirim Rekap ke WhatsApp
@@ -3127,54 +3299,54 @@ export default function App() {
             {/* TABUNGAN RUKO (OWNER) */}
             {activeTab === 'tabungan' && (
               <div className="space-y-6">
-                <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-4">
+                <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-4">
                   <h2 className="text-lg font-bold text-emerald-400 flex items-center gap-2">
                     <Banknote size={18} /> Tabungan Bayar Ruko
                   </h2>
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-black border border-neutral-800 rounded-xl p-3">
+                    <div className="bg-inner border border-neutral-800 rounded-xl p-3">
                       <p className="text-[11px] text-neutral-400 font-bold">TARGET (28 Feb 2027)</p>
                       <p className="text-base font-black text-white">Rp {targetTabungan.toLocaleString()}</p>
                     </div>
-                    <div className="bg-black border border-neutral-800 rounded-xl p-3">
+                    <div className="bg-inner border border-neutral-800 rounded-xl p-3">
                       <p className="text-[11px] text-neutral-400 font-bold">TERKUMPUL</p>
                       <p className="text-base font-black text-emerald-400">Rp {totalTabungan.toLocaleString()}</p>
                     </div>
-                    <div className="bg-black border border-neutral-800 rounded-xl p-3 col-span-2">
+                    <div className="bg-inner border border-neutral-800 rounded-xl p-3 col-span-2">
                       <p className="text-[11px] text-neutral-400 font-bold">KURANG</p>
                       <p className="text-base font-black text-red-400">Rp {sisaTabungan.toLocaleString()}</p>
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <div className="w-full h-3 bg-black rounded-full overflow-hidden border border-neutral-800">
+                    <div className="w-full h-3 bg-inner rounded-full overflow-hidden border border-neutral-800">
                       <div className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400" style={{ width: `${progressTabungan}%` }}></div>
                     </div>
                     <p className="text-[11px] text-neutral-400">{progressTabungan.toFixed(1)}% tercapai</p>
                   </div>
                 </div>
 
-                <form onSubmit={handleWithdrawSaving} className="bg-[#141414] border border-red-500/30 rounded-2xl p-5 shadow-xl space-y-3">
+                <form onSubmit={handleWithdrawSaving} className="bg-card border border-red-500/30 rounded-2xl p-5 shadow-xl space-y-3">
                   <h3 className="text-sm font-bold text-red-400 flex items-center gap-2"><ArrowDownRight size={16} /> Ambil Tabungan (Owner)</h3>
                   <p className="text-[11px] text-neutral-400">Dipakai kalau tabungan terpaksa diambil (darurat). Total terkumpul otomatis berkurang dan tercatat di riwayat.</p>
-                  <MoneyInput name="withdrawAmount" placeholder="Nominal yang diambil (Rp)" className="w-full bg-black border border-neutral-800 rounded-xl p-3 text-xs text-white outline-none" required />
-                  <input name="withdrawReason" type="text" placeholder="Alasan (contoh: darurat)" className="w-full bg-black border border-neutral-800 rounded-xl p-3 text-xs text-white outline-none" />
+                  <MoneyInput name="withdrawAmount" placeholder="Nominal yang diambil (Rp)" className="w-full bg-inner border border-neutral-800 rounded-xl p-3 text-xs text-white outline-none" required />
+                  <input name="withdrawReason" type="text" placeholder="Alasan (contoh: darurat)" className="w-full bg-inner border border-neutral-800 rounded-xl p-3 text-xs text-white outline-none" />
                   <button type="submit" disabled={busy} className="w-full py-3 bg-red-500 text-white font-extrabold rounded-xl text-xs hover:bg-red-400 transition disabled:opacity-50">
                     − Ambil dari Tabungan
                   </button>
                   {totalDiambil > 0 && <p className="text-[10px] text-neutral-500">Total yang sudah diambil sejauh ini: Rp {totalDiambil.toLocaleString()}</p>}
                 </form>
 
-                <div className="bg-[#141414] border border-amber-500/30 rounded-2xl p-5 shadow-xl space-y-3">
+                <div className="bg-card border border-amber-500/30 rounded-2xl p-5 shadow-xl space-y-3">
                   <h3 className="text-sm font-bold text-amber-400 flex items-center gap-2"><Calendar size={16} /> Kalkulasi Nabung (Senin Libur)</h3>
                   <p className="text-xs text-neutral-300">
                     Dari hari ini ({todayStr}) sampai 28 Februari 2027 ada <b>{tabDays.total} hari</b>, dikurangi <b>{tabDays.mondays} hari Senin</b> = <b>{tabDays.nonMonday} hari nabung</b>.
                   </p>
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-black border border-neutral-800 rounded-xl p-3">
+                    <div className="bg-inner border border-neutral-800 rounded-xl p-3">
                       <p className="text-[11px] text-neutral-400 font-bold">HARUS NABUNG / HARI</p>
                       <p className="text-lg font-black text-amber-400">Rp {targetPerDay.toLocaleString()}</p>
                     </div>
-                    <div className="bg-black border border-neutral-800 rounded-xl p-3">
+                    <div className="bg-inner border border-neutral-800 rounded-xl p-3">
                       <p className="text-[11px] text-neutral-400 font-bold">PER MINGGU (6 HARI)</p>
                       <p className="text-lg font-black text-amber-400">Rp {targetPerWeek.toLocaleString()}</p>
                     </div>
@@ -3186,11 +3358,11 @@ export default function App() {
                   <p className="text-[10px] text-neutral-500">Hitungan dari awal bulan ini: {tabTotalDays.total} hari, {tabTotalDays.mondays} Senin, {tabTotalDays.nonMonday} hari nabung.</p>
                 </div>
 
-                <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-2">
+                <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-2">
                   <h3 className="text-sm font-bold text-white">Riwayat Setoran</h3>
                   {savingsAll.length === 0 && <p className="text-xs text-neutral-500">Belum ada setoran.</p>}
                   {savingsAll.slice(0, 30).map(sv => (
-                    <div key={sv.id} className={`flex justify-between items-center bg-black border rounded-xl px-3 py-2 text-xs ${sv.amount < 0 ? 'border-red-500/40' : 'border-neutral-800'}`}>
+                    <div key={sv.id} className={`flex justify-between items-center bg-inner border rounded-xl px-3 py-2 text-xs ${sv.amount < 0 ? 'border-red-500/40' : 'border-neutral-800'}`}>
                       <span className="text-neutral-400">{sv.date}{sv.saver_name && <b className={`ml-2 uppercase ${sv.amount < 0 ? 'text-red-400' : 'text-white'}`}>{sv.saver_name}</b>}</span>
                       <span className="flex items-center gap-3">
                         {sv.amount < 0
@@ -3208,7 +3380,7 @@ export default function App() {
             {activeTab === 'setting' && (
               <div className="space-y-6">
                 {settingView === 'main' && (
-                  <div className="bg-[#141414] border border-[#262626] rounded-3xl p-6 shadow-2xl space-y-4">
+                  <div className="bg-card border border-line rounded-3xl p-6 shadow-2xl space-y-4">
                     <div>
                       <h2 className="text-xl font-black text-white">Pengaturan & Tools</h2>
                       <p className="text-xs text-neutral-400">Kelola data barbershop, tarif layanan & addon, serta keamanan akun Owner.</p>
@@ -3217,7 +3389,7 @@ export default function App() {
                     <div className="space-y-3 pt-2">
                       <div 
                         onClick={() => alert('Fitur Data Pelanggan Aktif')}
-                        className="p-4 bg-black border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
+                        className="p-4 bg-inner border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
                       >
                         <div className="flex items-center gap-3">
                           <Users size={20} className="text-amber-500" />
@@ -3231,7 +3403,7 @@ export default function App() {
 
                       <div 
                         onClick={() => setSettingView('kelola_barberman')}
-                        className="p-4 bg-black border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
+                        className="p-4 bg-inner border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
                       >
                         <div className="flex items-center gap-3">
                           <Scissors size={20} className="text-amber-500" />
@@ -3245,7 +3417,7 @@ export default function App() {
 
                       <div 
                         onClick={() => setActiveTab('services')}
-                        className="p-4 bg-black border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
+                        className="p-4 bg-inner border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
                       >
                         <div className="flex items-center gap-3">
                           <ShoppingBag size={20} className="text-amber-500" />
@@ -3259,7 +3431,7 @@ export default function App() {
 
                       <div 
                         onClick={() => alert('Cabang Utama: Rekap GC Bang All')}
-                        className="p-4 bg-black border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
+                        className="p-4 bg-inner border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
                       >
                         <div className="flex items-center gap-3">
                           <Calendar size={20} className="text-amber-500" />
@@ -3273,7 +3445,7 @@ export default function App() {
 
                       <div 
                         onClick={() => alert('Langganan Anda: Selamanya (Free Tier 24/7)')}
-                        className="p-4 bg-black border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
+                        className="p-4 bg-inner border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
                       >
                         <div className="flex items-center gap-3">
                           <Wallet size={20} className="text-amber-500" />
@@ -3287,7 +3459,7 @@ export default function App() {
 
                       <div 
                         onClick={bukaEditorBg}
-                        className="p-4 bg-black border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
+                        className="p-4 bg-inner border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
                       >
                         <div className="flex items-center gap-3">
                           <Palette size={20} className="text-amber-500" />
@@ -3301,7 +3473,7 @@ export default function App() {
 
                       <div 
                         onClick={() => { setWaInput(waNumber); setSettingView('whatsapp'); }}
-                        className="p-4 bg-black border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
+                        className="p-4 bg-inner border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
                       >
                         <div className="flex items-center gap-3">
                           <Phone size={20} className="text-amber-500" />
@@ -3315,7 +3487,7 @@ export default function App() {
 
                       <div 
                         onClick={() => setSettingView('keamanan')}
-                        className="p-4 bg-black border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
+                        className="p-4 bg-inner border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
                       >
                         <div className="flex items-center gap-3">
                           <Lock size={20} className="text-amber-500" />
@@ -3329,7 +3501,7 @@ export default function App() {
 
                       <div 
                         onClick={() => alert('Panduan Penggunaan: Gunakan menu Kasir untuk input harian dan Rekap untuk melihat laporan.')}
-                        className="p-4 bg-black border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
+                        className="p-4 bg-inner border border-neutral-800 rounded-2xl flex justify-between items-center cursor-pointer hover:border-amber-500 transition"
                       >
                         <div className="flex items-center gap-3">
                           <HelpCircle size={20} className="text-amber-500" />
@@ -3360,7 +3532,7 @@ export default function App() {
 
                 {/* SUB-VIEW: KELOLA BARBERMAN & SKEMA GAJI (EXACTLY MATCHING USER SCREENSHOT) */}
                 {settingView === 'kelola_barberman' && (
-                  <div className="bg-[#141414] border border-[#262626] rounded-3xl p-6 shadow-2xl space-y-5">
+                  <div className="bg-card border border-line rounded-3xl p-6 shadow-2xl space-y-5">
                     <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
                       <button onClick={() => setSettingView('main')} className="text-xs font-bold text-amber-500 hover:underline">
                         ← Kembali
@@ -3378,7 +3550,7 @@ export default function App() {
                       ✨ Perubahan skema cuma berlaku untuk transaksi baru, data lama tetap aman. Perubahan Barberman dan setelan pendapatan di bawah otomatis masuk ke Kasir paling lama 2 menit.
                     </div>
 
-                    <div className="p-4 bg-black border border-neutral-800 rounded-2xl space-y-3">
+                    <div className="p-4 bg-inner border border-neutral-800 rounded-2xl space-y-3">
                       <div className="flex justify-between items-center">
                         <div>
                           <p className="text-xs font-bold text-white">Barberman bisa melihat pendapatan Barberman lain di halaman Kasir</p>
@@ -3396,7 +3568,7 @@ export default function App() {
                     {/* Barberman List Cards */}
                     <div className="space-y-3">
                       {employees.map((emp, idx) => (
-                        <div key={emp.name} className="p-4 bg-black border border-neutral-800 rounded-2xl space-y-3">
+                        <div key={emp.name} className="p-4 bg-inner border border-neutral-800 rounded-2xl space-y-3">
                           <div className="flex justify-between items-center">
                             <div className="flex items-center gap-2">
                               <div className={`w-2.5 h-2.5 rounded-full ${emp.active ? 'bg-emerald-500' : 'bg-red-500'}`}></div>
@@ -3426,7 +3598,7 @@ export default function App() {
                 {/* ADD BARBER MODAL */}
                 {showAddBarberModal && (
                   <div className="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-[#141414] border border-amber-500/40 rounded-3xl p-6 max-w-sm w-full space-y-4">
+                    <div className="bg-card border border-amber-500/40 rounded-3xl p-6 max-w-sm w-full space-y-4">
                       <h3 className="text-base font-black text-white">Tambah Kapster / Barberman</h3>
                       <form onSubmit={handleAddBarber} className="space-y-3">
                         <div>
@@ -3436,7 +3608,7 @@ export default function App() {
                             value={newBarberName}
                             onChange={(e) => setNewBarberName(e.target.value)}
                             placeholder="Contoh: Budi"
-                            className="w-full bg-black border border-neutral-700 rounded-xl p-3 text-xs text-white outline-none"
+                            className="w-full bg-inner border border-neutral-700 rounded-xl p-3 text-xs text-white outline-none"
                             required
                           />
                         </div>
@@ -3446,7 +3618,7 @@ export default function App() {
                             type="text" 
                             value={newBarberRatio}
                             onChange={(e) => setNewBarberRatio(e.target.value)}
-                            className="w-full bg-black border border-neutral-700 rounded-xl p-3 text-xs text-white outline-none"
+                            className="w-full bg-inner border border-neutral-700 rounded-xl p-3 text-xs text-white outline-none"
                             required
                           />
                         </div>
@@ -3460,7 +3632,7 @@ export default function App() {
                 )}
 
                 {settingView === 'tampilan' && bgDraft && (
-                  <div className="bg-[#141414] border border-[#262626] rounded-3xl p-6 space-y-5">
+                  <div className="bg-card border border-line rounded-3xl p-6 space-y-5">
                     <button onClick={() => setSettingView('main')} className="text-xs font-bold text-amber-500">← Kembali</button>
                     <div>
                       <h3 className="text-base font-bold text-white">Tampilan & Background</h3>
@@ -3470,7 +3642,7 @@ export default function App() {
                     <div className="grid grid-cols-3 gap-2">
                       {[['default', 'Bawaan'], ['color', 'Warna'], ['image', 'Galeri']].map(([m, label]) => (
                         <button key={m} type="button" onClick={() => ubahBg({ mode: m })}
-                          className={`py-2.5 rounded-xl text-xs font-bold border transition ${bgDraft.config.mode === m ? 'bg-amber-500 text-black border-amber-500' : 'bg-black text-neutral-400 border-neutral-800'}`}>
+                          className={`py-2.5 rounded-xl text-xs font-bold border transition ${bgDraft.config.mode === m ? 'bg-amber-500 text-black border-amber-500' : 'bg-inner text-neutral-400 border-neutral-800'}`}>
                           {label}
                         </button>
                       ))}
@@ -3506,7 +3678,7 @@ export default function App() {
                             <div className="absolute inset-0" style={{ backgroundColor: `rgba(0,0,0,${(bgDraft.config.dim || 0) / 100})` }} />
                           </div>
                         )}
-                        <label className="w-full py-3 bg-black border border-amber-500/50 text-amber-400 font-bold rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer">
+                        <label className="w-full py-3 bg-inner border border-amber-500/50 text-amber-400 font-bold rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer">
                           <Upload size={16} /> {bgDraft.image ? 'Ganti gambar' : 'Pilih dari galeri'}
                           <input type="file" accept="image/*" onChange={pilihGambarBg} className="sr-only" />
                         </label>
@@ -3524,7 +3696,7 @@ export default function App() {
                         <div className="grid grid-cols-3 gap-2">
                           {[['solid', 'Solid'], ['soft', 'Agak transparan'], ['glass', 'Transparan']].map(([k, label]) => (
                             <button key={k} type="button" onClick={() => ubahBg({ card: k })}
-                              className={`py-2.5 px-1 rounded-xl text-[11px] font-bold border transition ${bgDraft.config.card === k ? 'bg-amber-500 text-black border-amber-500' : 'bg-black text-neutral-400 border-neutral-800'}`}>
+                              className={`py-2.5 px-1 rounded-xl text-[11px] font-bold border transition ${bgDraft.config.card === k ? 'bg-amber-500 text-black border-amber-500' : 'bg-inner text-neutral-400 border-neutral-800'}`}>
                               {label}
                             </button>
                           ))}
@@ -3536,7 +3708,7 @@ export default function App() {
                       <button onClick={simpanBg} disabled={bgBusy} className="w-full py-3 bg-amber-500 text-black font-extrabold rounded-xl text-xs disabled:opacity-60">
                         {bgBusy ? 'Menyimpan...' : 'Simpan untuk semua perangkat'}
                       </button>
-                      <button onClick={() => setBgDraft(d => ({ ...d, config: { ...BG_DEFAULT } }))} className="w-full py-3 bg-black border border-neutral-700 text-neutral-300 font-bold rounded-xl text-xs">
+                      <button onClick={() => setBgDraft(d => ({ ...d, config: { ...BG_DEFAULT } }))} className="w-full py-3 bg-inner border border-neutral-700 text-neutral-300 font-bold rounded-xl text-xs">
                         Kembalikan ke bawaan
                       </button>
                     </div>
@@ -3544,23 +3716,23 @@ export default function App() {
                 )}
 
                 {settingView === 'whatsapp' && (
-                  <div className="bg-[#141414] border border-[#262626] rounded-3xl p-6 space-y-4">
+                  <div className="bg-card border border-line rounded-3xl p-6 space-y-4">
                     <button onClick={() => setSettingView('main')} className="text-xs font-bold text-amber-500">← Kembali</button>
                     <h3 className="text-base font-bold text-white">Nomor WhatsApp Penerima Laporan</h3>
-                    <input type="text" value={waInput} onChange={(e) => setWaInput(e.target.value)} className="w-full bg-black border border-neutral-700 rounded-xl p-3 text-xs text-white" />
+                    <input type="text" value={waInput} onChange={(e) => setWaInput(e.target.value)} className="w-full bg-inner border border-neutral-700 rounded-xl p-3 text-xs text-white" />
                     <button onClick={handleSaveWaNumber} className="w-full py-3 bg-amber-500 text-black font-bold rounded-xl text-xs">Simpan</button>
                   </div>
                 )}
 
                 {settingView === 'keamanan' && (
-                  <div className="bg-[#141414] border border-[#262626] rounded-3xl p-6 space-y-4">
+                  <div className="bg-card border border-line rounded-3xl p-6 space-y-4">
                     <button onClick={() => setSettingView('main')} className="text-xs font-bold text-amber-500">← Kembali</button>
                     <h3 className="text-base font-bold text-white">Keamanan & Password Owner</h3>
                     <input 
                       type="password" 
                       id="newPinInput"
                       placeholder="PIN Baru (4-6 digit)" 
-                      className="w-full bg-black border border-neutral-700 rounded-xl p-3 text-xs text-white outline-none text-center tracking-[1em] font-bold text-amber-500 text-lg" 
+                      className="w-full bg-inner border border-neutral-700 rounded-xl p-3 text-xs text-white outline-none text-center tracking-[1em] font-bold text-amber-500 text-lg" 
                       maxLength="6"
                     />
                     <button 
@@ -3588,11 +3760,11 @@ export default function App() {
 
           return (
             <div className="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-              <div className="bg-[#141414] border border-amber-500/40 rounded-3xl p-6 max-w-md w-full space-y-5 shadow-2xl my-auto">
+              <div className="bg-card border border-amber-500/40 rounded-3xl p-6 max-w-md w-full space-y-5 shadow-2xl my-auto">
                 <div className="text-center space-y-1 border-b border-neutral-800 pb-4">
                   <h3 className="text-lg font-black uppercase text-amber-400">SLIP GAJI & BAGI HASIL</h3>
                   <p className="text-xs text-neutral-400">REKAP GC BANG ALL</p>
-                  <p className="text-[11px] text-neutral-500">Periode: {selectedDate}</p>
+                  <p className="text-[11px] text-neutral-500">Periode: {periodLabel(gajiFilter, selectedDate)}</p>
                 </div>
 
                 <div className="space-y-3 text-xs">
@@ -3619,7 +3791,7 @@ export default function App() {
                       value={slipBon}
                       onChange={(e) => setSlipBon(e.target.value)}
                       placeholder="0"
-                      className="w-full bg-black border border-neutral-700 rounded-xl p-2.5 text-xs text-red-400 font-bold outline-none"
+                      className="w-full bg-inner border border-neutral-700 rounded-xl p-2.5 text-xs text-red-400 font-bold outline-none"
                     />
                   </div>
 
@@ -3629,11 +3801,11 @@ export default function App() {
                       value={slipMeal}
                       onChange={(e) => setSlipMeal(e.target.value)}
                       placeholder="0"
-                      className="w-full bg-black border border-neutral-700 rounded-xl p-2.5 text-xs text-emerald-400 font-bold outline-none"
+                      className="w-full bg-inner border border-neutral-700 rounded-xl p-2.5 text-xs text-emerald-400 font-bold outline-none"
                     />
                   </div>
 
-                  <div className="flex justify-between py-3 bg-black px-4 rounded-xl border border-amber-500/30 mt-3 items-center">
+                  <div className="flex justify-between py-3 bg-inner px-4 rounded-xl border border-amber-500/30 mt-3 items-center">
                     <div>
                       <span className="text-neutral-400 block text-[10px]">GAJI BERSIH AKHIR</span>
                       <span className="text-white font-black text-sm">TOTAL DITERIMA</span>
@@ -3670,7 +3842,7 @@ export default function App() {
 
         {/* SERVICES MANAGEMENT */}
         {activeTab === 'services' && role === 'owner' && (
-          <div className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-xl space-y-6">
+          <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-6">
             <div className="flex justify-between items-center">
               <h2 className="text-lg font-bold text-amber-400 flex items-center gap-2">
                 <ShoppingBag size={18} /> Kelola Layanan & Tambahan
@@ -3678,8 +3850,8 @@ export default function App() {
               <button onClick={() => setSettingView('main')} className="text-xs font-bold text-amber-500">← Kembali ke Setting</button>
             </div>
             <form onSubmit={handleAddService} className="flex gap-3 flex-wrap md:flex-nowrap">
-              <input name="serviceName" type="text" placeholder="Nama Layanan" className="flex-1 bg-black border border-neutral-800 rounded-xl p-3 text-sm text-white" required />
-              <MoneyInput name="servicePrice" placeholder="Harga (Rp)" className="w-full md:w-32 bg-black border border-neutral-800 rounded-xl p-3 text-sm text-white" required />
+              <input name="serviceName" type="text" placeholder="Nama Layanan" className="flex-1 bg-inner border border-neutral-800 rounded-xl p-3 text-sm text-white" required />
+              <MoneyInput name="servicePrice" placeholder="Harga (Rp)" className="w-full md:w-32 bg-inner border border-neutral-800 rounded-xl p-3 text-sm text-white" required />
               <button type="submit" className="px-6 py-3 bg-amber-500 text-black font-bold rounded-xl w-full md:w-auto">Tambah</button>
             </form>
             <div className="divide-y divide-neutral-900 border-t border-neutral-800 pt-4">
@@ -3708,7 +3880,7 @@ export default function App() {
             <button
               onClick={() => setShowOffice(true)}
               aria-label="Kantor AI"
-              className="fixed right-4 bottom-[9.5rem] z-[60] w-12 h-12 rounded-full bg-[#141414] border-2 border-sky-500 shadow-xl flex items-center justify-center"
+              className="fixed right-4 bottom-[9.5rem] z-[60] w-12 h-12 rounded-full bg-card border-2 border-sky-500 shadow-xl flex items-center justify-center"
             >
               <OfficeIcon pulse={officeEvents.length > 0} />
             </button>
@@ -3744,8 +3916,8 @@ export default function App() {
             <Calculator size={22} />
           </button>
           {showCalc && (
-            <div className="fixed right-4 bottom-40 z-[60] w-64 bg-[#141414] border border-[#262626] rounded-2xl p-3 shadow-2xl space-y-2">
-              <div className="bg-black border border-neutral-800 rounded-xl px-3 py-3 text-right">
+            <div className="fixed right-4 bottom-40 z-[60] w-64 bg-card border border-line rounded-2xl p-3 shadow-2xl space-y-2">
+              <div className="bg-inner border border-neutral-800 rounded-xl px-3 py-3 text-right">
                 <p className="text-[10px] text-neutral-500 h-3">{calcPrev !== null ? `${calcShow(calcFmt(calcPrev))} ${calcOp}` : ''}</p>
                 <p className="text-2xl font-black text-white break-all">{calcShow(calcDisplay)}</p>
               </div>
@@ -3754,7 +3926,7 @@ export default function App() {
                   <button
                     key={k}
                     onClick={() => calcPress(k)}
-                    className={`py-3 rounded-xl text-sm font-bold ${k === '=' ? 'col-span-2 bg-amber-500 text-black' : ['÷','×','-','+'].includes(k) ? 'bg-amber-500/20 text-amber-400' : ['C','⌫','%'].includes(k) ? 'bg-neutral-700 text-white' : 'bg-black text-white border border-neutral-800'}`}
+                    className={`py-3 rounded-xl text-sm font-bold ${k === '=' ? 'col-span-2 bg-amber-500 text-black' : ['÷','×','-','+'].includes(k) ? 'bg-amber-500/20 text-amber-400' : ['C','⌫','%'].includes(k) ? 'bg-neutral-700 text-white' : 'bg-inner text-white border border-neutral-800'}`}
                   >
                     {k === '.' ? ',' : k}
                   </button>
@@ -3769,7 +3941,7 @@ export default function App() {
       {/* OWNER BOTTOM NAVIGATION BAR (MATCHING SCREENSHOT EXACTLY) */}
       {/* ========================================================= */}
       {role === 'owner' && (
-        <nav className="fixed bottom-0 left-0 right-0 bg-[#141414] border-t border-[#262626] py-2 px-3 flex justify-around items-center z-50">
+        <nav className="fixed bottom-0 left-0 right-0 bg-card border-t border-line py-2 px-3 flex justify-around items-center z-50">
           <button 
             onClick={() => setActiveTab('pos')} 
             className={`flex flex-col items-center gap-1 transition ${activeTab === 'pos' ? 'text-amber-500 font-bold' : 'text-neutral-400 hover:text-white'}`}

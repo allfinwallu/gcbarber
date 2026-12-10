@@ -2,6 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Tema bawaan = Emas Klasik (sama persis dengan tampilan lama). Tema lain diterapkan lewat JS (menu Tema). */
+:root {
+  --ac-100: 254 243 199; --ac-300: 252 211 77; --ac-400: 251 191 36; --ac-500: 245 158 11; --ac-600: 217 119 6;
+  --c-gold: 212 175 55; --c-goldlt: 243 227 176;
+  --c-hfrom: 11 31 26; --c-hto: 10 10 10;
+  --c-card: 20 20 20; --c-inner: 0 0 0; --c-line: 38 38 38;
+  --c-n700: 64 64 64; --c-n800: 38 38 38; --c-n900: 23 23 23;
+  --c-bg: #000000;
+}
+
 body {
   background-color: #0a0a0a;
   color: #ffffff;
@@ -12,14 +22,14 @@ body {
    Hanya aktif saat root punya kelas gc-themed. Kartu luar memakai --gc-card-alpha,
    kotak di dalam kartu memakai --gc-inner-alpha. Header, menu bawah, dan panel melayang (modal)
    tetap solid supaya selalu terbaca. [class~=...] = cocok persis dengan satu nama kelas. */
-.gc-themed [class~="bg-[#141414]"]  { background-color: rgba(20, 20, 20, var(--gc-card-alpha, 1)) !important; }
-.gc-themed [class~="bg-black"]      { background-color: rgba(0, 0, 0, var(--gc-inner-alpha, 1)) !important; }
-.gc-themed [class~="bg-neutral-900"]{ background-color: rgba(23, 23, 23, var(--gc-inner-alpha, 1)) !important; }
-.gc-themed [class~="bg-neutral-800"]{ background-color: rgba(38, 38, 38, var(--gc-inner-alpha, 1)) !important; }
-.gc-glass [class~="bg-[#141414]"]   { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.gc-themed [class~="bg-card"]  { background-color: rgb(var(--c-card) / var(--gc-card-alpha, 1)) !important; }
+.gc-themed [class~="bg-inner"]      { background-color: rgb(var(--c-inner) / var(--gc-inner-alpha, 1)) !important; }
+.gc-themed [class~="bg-neutral-900"]{ background-color: rgb(var(--c-n900) / var(--gc-inner-alpha, 1)) !important; }
+.gc-themed [class~="bg-neutral-800"]{ background-color: rgb(var(--c-n800) / var(--gc-inner-alpha, 1)) !important; }
+.gc-glass [class~="bg-card"]   { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 
 /* pengecualian: tetap solid */
-.gc-themed :is(.fixed, header) [class~="bg-[#141414]"],  .gc-themed .fixed[class~="bg-[#141414]"]   { background-color: #141414 !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.gc-themed :is(.fixed, header) [class~="bg-black"],      .gc-themed .fixed[class~="bg-black"]       { background-color: #000000 !important; }
-.gc-themed :is(.fixed, header) [class~="bg-neutral-900"],.gc-themed .fixed[class~="bg-neutral-900"] { background-color: #171717 !important; }
-.gc-themed :is(.fixed, header) [class~="bg-neutral-800"],.gc-themed .fixed[class~="bg-neutral-800"] { background-color: #262626 !important; }
+.gc-themed :is(.fixed, header) [class~="bg-card"],  .gc-themed .fixed[class~="bg-card"]   { background-color: rgb(var(--c-card)) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.gc-themed :is(.fixed, header) [class~="bg-inner"],      .gc-themed .fixed[class~="bg-inner"]       { background-color: rgb(var(--c-inner)) !important; }
+.gc-themed :is(.fixed, header) [class~="bg-neutral-900"],.gc-themed .fixed[class~="bg-neutral-900"] { background-color: rgb(var(--c-n900)) !important; }
+.gc-themed :is(.fixed, header) [class~="bg-neutral-800"],.gc-themed .fixed[class~="bg-neutral-800"] { background-color: rgb(var(--c-n800)) !important; }
