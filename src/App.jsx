@@ -1461,13 +1461,36 @@ export default function App() {
         voucher: { count: rep.voucherCount, total: rep.voucherTotal },
         logoBytes,
       });
-      const blob = new Blob([bytes], { type: 'application/pdf' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `Laporan_GCBarber_${range === 'atur' ? 'rentang' : range}_${cmp.start === cmp.end ? cmp.start : cmp.start + '_sd_' + cmp.end}.pdf`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      alert('PDF laporan diunduh.');
+      const fileName = `Laporan_GCBarber_${range === 'atur' ? 'rentang' : range}_${cmp.start === cmp.end ? cmp.start : cmp.start + '_sd_' + cmp.end}.pdf`;
+      const downloadWeb = () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        a.download = fileName;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      };
+      if (window.Capacitor?.isNativePlatform?.()) {
+        // Di APK, unduhan biasa tidak tersimpan ke HP. Simpan dulu, lalu buka menu bagikan (Simpan ke File / WhatsApp / Drive, dll).
+        try {
+          const { Filesystem, Directory } = await import('@capacitor/filesystem');
+          const { Share } = await import('@capacitor/share');
+          let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+          const saved = await Filesystem.writeFile({ path: fileName, data: btoa(bin), directory: Directory.Cache });
+          await Share.share({ title: fileName, text: 'Laporan GC Barber', url: saved.uri, dialogTitle: 'Simpan / kirim laporan PDF' });
+        } catch (err) {
+          if (/cancel|dismiss/i.test(String(err && err.message))) return; // pengguna menutup menu bagikan
+          downloadWeb();
+          alert('PDF belum bisa dibagikan dari HP ini. Pasang APK versi terbaru (ada plugin Berkas & Bagikan), lalu coba lagi.');
+        }
+      } else {
+        // Browser HP/komputer: bila bisa, buka menu bagikan; kalau tidak, unduh biasa
+        const file = new File([bytes], fileName, { type: 'application/pdf' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try { await navigator.share({ files: [file], title: fileName }); }
+          catch (err) { if (!(err && err.name === 'AbortError')) downloadWeb(); }
+        } else downloadWeb();
+        alert('PDF laporan siap.');
+      }
     } catch (e) {
       alert('PDF gagal dibuat: ' + (e && e.message ? e.message : e));
     } finally { setPdfBusy(false); }
