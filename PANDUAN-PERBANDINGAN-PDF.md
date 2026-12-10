@@ -19,3 +19,9 @@ Kartu perbandingan dan grafik mengikuti tombol periode di kartu "Rekap Tunai & Q
 
 ## PDF di APK Android
 Di APK, tombol PDF menyimpan file lalu membuka menu bagikan HP (Simpan ke File, WhatsApp, Drive, dll). Ini memakai plugin `@capacitor/filesystem` dan `@capacitor/share` (sudah ada di `package.json`), jadi **APK harus dibuild ulang** agar plugin ikut terpasang. Update web saja tidak cukup.
+
+## Tema Kartu (tata letak kartu)
+Menu baru **Tata Letak Kartu** ada di bawah pilihan warna: jendela Tema (ikon palet di header, owner dan kapster) dan tab **Tema** kapster. 7 pilihan: Polos (asli), Bingkai Emas, Tiang Barber, Garis Gunting, Karakter di Garis (Allfin, Molan, Bima, Budi, Rina, Sari berdiri bergantian di garis atas kartu), Karakter Sudut, dan Struk Kasir.
+- Tersimpan per HP dan bisa dipadukan dengan 10 tema warna.
+- File baru: `src/cardThemes.css`, folder `src/cardChars/` (gambar karakter), ubah: `src/main.jsx`, `src/App.jsx`.
+- Tema kartu cukup update web (Vercel); tidak perlu build APK ulang, kecuali PDF di atas.
