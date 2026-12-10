@@ -9,6 +9,7 @@ import KantorAI, { OfficeIcon } from './KantorAI';
 import { useOfficeEvents } from './useOfficeEvents';
 import QrisPanel from './QrisPanel';
 import * as XLSX from 'xlsx';
+import { prevRangeOf, summarizeRange, omsetPerKapster, delta, buildTrend, topLayanan, labelRentang } from './laporanUtil';
 
 // ---- Mode offline: antrean kirim + cache data di HP ----
 const QUEUE_KEY = 'gc_offline_queue_v1';
@@ -322,8 +323,43 @@ export default function App() {
   CUSTOM_RANGE.start = customRange.start; CUSTOM_RANGE.end = customRange.end;
   useEffect(() => { try { localStorage.setItem(RANGE_KEY, JSON.stringify(customRange)); } catch (e) {} }, [customRange]);
   const ubahRange = (patch) => setCustomRange(r => ({ ...r, ...patch }));
-  const renderRangeBox = (active) => active !== 'atur' ? null : (
+  // Tombol cepat rentang: sekali ketuk mengisi "Atur" (Dari - Sampai). Menu Harian/Mingguan/Bulanan/Atur tetap ada.
+  const quickRanges = () => {
+    const t = todayStr, [y, m] = t.split('-').map(Number), mm = String(m).padStart(2, '0');
+    const pm = m === 1 ? 12 : m - 1, py = m === 1 ? y - 1 : y, pmm = String(pm).padStart(2, '0');
+    const lastPrev = new Date(Date.UTC(py, pm, 0)).getUTCDate();
+    return [
+      { n: 'Hari ini', s: t, e: t },
+      { n: 'Kemarin', s: dayShift(t, -1), e: dayShift(t, -1) },
+      { n: '7 hari', s: dayShift(t, -6), e: t },
+      { n: '14 hari', s: dayShift(t, -13), e: t },
+      { n: '30 hari', s: dayShift(t, -29), e: t },
+      { n: 'Bulan ini', s: `${y}-${mm}-01`, e: t },
+      { n: 'Bulan lalu', s: `${py}-${pmm}-01`, e: `${py}-${pmm}-${String(lastPrev).padStart(2, '0')}` },
+      { n: '3 bulan', s: dayShift(t, -89), e: t },
+      { n: 'Tahun ini', s: `${y}-01-01`, e: t },
+    ];
+  };
+  const renderQuickChips = (active, setActive) => (
+    <div className="space-y-1.5">
+      <p className="text-[10px] font-bold text-neutral-400 uppercase">Rentang cepat</p>
+      <div className="flex flex-wrap gap-1.5">
+        {quickRanges().map(q => {
+          const on = active === 'atur' && customRange.start === q.s && customRange.end === q.e;
+          return (
+            <button key={q.n} type="button"
+              onClick={() => { setCustomRange({ start: q.s, end: q.e }); if (setActive) setActive('atur'); }}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition active:scale-95 ${on ? 'bg-amber-500 text-black border-amber-500' : 'bg-neutral-900 text-neutral-300 border-neutral-700'}`}>{q.n}</button>
+          );
+        })}
+      </div>
+    </div>
+  );
+  const renderRangeBox = (active, setActive) => (active !== 'atur' && !setActive) ? null : active !== 'atur' ? (
+    <div className="bg-inner border border-neutral-800 rounded-xl p-3">{renderQuickChips(active, setActive)}</div>
+  ) : (
     <div className="bg-inner border border-amber-500/40 rounded-xl p-3 space-y-2">
+      {renderQuickChips(active, setActive)}
       <div className="grid grid-cols-2 gap-2">
         <label className="space-y-1">
           <span className="block text-[10px] font-bold text-neutral-400 uppercase">Dari tanggal</span>
@@ -1396,6 +1432,47 @@ export default function App() {
     }
   };
 
+  // ---- PDF laporan rapi: ringkasan, perbandingan periode, grafik tren, kas, pengeluaran, kapster ----
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const exportToPdf = async () => {
+    if (pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      const range = exportRange;
+      const cmp = buildCompare(range, selectedDate);
+      const rep = buildReport(range);
+      const pk = cmp.pr && cmp.prev ? omsetPerKapster(transactions, cmp.pr.start, cmp.pr.end) : null;
+      const kapster = rep.perKapster.filter(k => k.count > 0 || k.expTotal > 0).map(k => ({
+        name: k.name, count: k.count, omset: k.omset, tunai: k.tunai, qris: k.qris, expTotal: k.expTotal,
+        dOmset: pk ? delta(k.omset, (pk[k.name.toLowerCase()] || { omset: 0 }).omset) : null,
+      }));
+      let logoBytes = null;
+      try { const r = await fetch(logo); if (r.ok) logoBytes = new Uint8Array(await r.arrayBuffer()); } catch (e) {}
+      const { buatLaporanPdf } = await import('./laporanPdf');
+      const bytes = await buatLaporanPdf({
+        title: 'Laporan Keuangan', shopName: 'GC Barber',
+        periodName: range === 'atur' ? 'Rentang tanggal' : range === 'semua' ? 'Semua data' : periodName(range),
+        periodLabel: range === 'semua' ? labelRentang(cmp.start, cmp.end) : periodLabel(range, selectedDate),
+        prevLabel: cmp.pr ? labelRentang(cmp.pr.start, cmp.pr.end) : '',
+        generatedAt: new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()) + ' WIB',
+        cur: cmp.cur, prev: cmp.prev, dOmset: cmp.dOmset, dExp: cmp.dExp, dNet: cmp.dNet, dCount: cmp.dCount, dAvg: cmp.dAvg,
+        trend: cmp.trend, kel: rep.kel, kapster,
+        layanan: topLayanan(transactions, cmp.start, cmp.end),
+        voucher: { count: rep.voucherCount, total: rep.voucherTotal },
+        logoBytes,
+      });
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Laporan_GCBarber_${range === 'atur' ? 'rentang' : range}_${cmp.start === cmp.end ? cmp.start : cmp.start + '_sd_' + cmp.end}.pdf`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      alert('PDF laporan diunduh.');
+    } catch (e) {
+      alert('PDF gagal dibuat: ' + (e && e.message ? e.message : e));
+    } finally { setPdfBusy(false); }
+  };
+
   const sendReportWA = () => {
     const r = buildReport(exportRange);
     const rp = (n) => `Rp ${Number(n).toLocaleString('id-ID')}`;
@@ -1892,6 +1969,25 @@ export default function App() {
     return days;
   };
   const weeklyTrend = getWeeklyTrend();
+
+  // ---- Perbandingan periode & tren untuk rentang terpilih (dipakai kartu Rekap dan PDF) ----
+  const buildCompare = (type, ref) => {
+    let { start, end } = periodRange(type, ref);
+    if (type === 'semua') {
+      const ds = transactions.map(t => String(t.date || '').slice(0, 10)).filter(Boolean).sort();
+      start = ds[0] || ref; end = ds[ds.length - 1] > ref ? ds[ds.length - 1] : ref;
+    }
+    const cur = summarizeRange(transactions, expenses, start, end, expMethod);
+    const pr = prevRangeOf(type, start, end);
+    let prev = pr ? summarizeRange(transactions, expenses, pr.start, pr.end, expMethod) : null;
+    if (prev && prev.count === 0 && prev.exp === 0) prev = null; // belum ada data pembanding
+    const dd = (key) => (prev ? delta(cur[key], prev[key]) : null);
+    return {
+      type, start, end, pr, cur, prev,
+      dOmset: dd('omset'), dExp: dd('exp'), dNet: dd('net'), dCount: dd('count'), dAvg: dd('avg'),
+      trend: buildTrend(transactions, expenses, start, end, type),
+    };
+  };
   const maxWeeklyOmset = Math.max(...weeklyTrend.map(w => w.omset), 100000);
 
   const daysSinceBackup = Math.max(0, Math.floor((new Date(todayStr) - new Date(lastBackup)) / 864e5));
@@ -2748,7 +2844,7 @@ export default function App() {
                         </button>
                       ))}
                     </div>
-{renderRangeBox(posFilter)}
+{renderRangeBox(posFilter, setPosFilter)}
                   </div>
 
                   <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-4">
@@ -2869,7 +2965,7 @@ export default function App() {
                         </button>
                       ))}
                     </div>
-{renderRangeBox(kasFilter)}
+{renderRangeBox(kasFilter, setKasFilter)}
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -3113,7 +3209,7 @@ export default function App() {
                       </button>
                     ))}
                   </div>
-{renderRangeBox(gajiFilter)}
+{renderRangeBox(gajiFilter, setGajiFilter)}
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -3202,7 +3298,7 @@ export default function App() {
                             className={`py-2 rounded-xl text-xs font-bold border capitalize transition ${recapFilter === x ? 'bg-amber-500 text-black border-amber-500' : 'bg-inner text-neutral-400 border-neutral-800'}`}>{PERIOD_BTN[x]}</button>
                         ))}
                       </div>
-{renderRangeBox(recapFilter)}
+{renderRangeBox(recapFilter, setRecapFilter)}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="bg-inner border border-neutral-800 rounded-xl p-4 space-y-2">
                           <p className="text-xs font-bold text-neutral-300 flex items-center gap-1"><Banknote size={13} /> TUNAI</p>
@@ -3233,6 +3329,145 @@ export default function App() {
                 })()}
 
                 {renderKapsterLaciTable(`Hitungan Laci per Kapster (${pn(recapFilter)})`, recapFilter, selectedDate)}
+
+                {/* PERBANDINGAN PERIODE + GRAFIK TREN (mengikuti tombol periode di kartu Tunai & QRIS) */}
+                {(() => {
+                  const c = buildCompare(recapFilter, selectedDate);
+                  const rpx = (v) => (v < 0 ? '-' : '') + 'Rp ' + Math.abs(Math.round(v)).toLocaleString();
+                  const Badge = ({ d, good }) => {
+                    if (!d) return <span className="text-[10px] text-neutral-500">tanpa pembanding</span>;
+                    const flat = d.dir === 'flat', ok = d.dir === good;
+                    const cls = flat ? 'text-neutral-400 bg-neutral-800' : ok ? 'text-emerald-400 bg-emerald-500/15' : 'text-red-400 bg-red-500/15';
+                    const txt = d.pct == null ? (flat ? '0%' : 'baru') : `${d.diff > 0 ? '+' : ''}${d.pct.toFixed(1).replace('.', ',')}%`;
+                    return <span className={`text-[11px] font-black px-2 py-0.5 rounded-full ${cls}`}>{flat ? '＝' : d.dir === 'up' ? '▲' : '▼'} {txt}</span>;
+                  };
+                  const tiles = [
+                    { l: 'OMSET', k: 'omset', d: c.dOmset, good: 'up', col: 'text-amber-400', money: true },
+                    { l: 'PENGELUARAN', k: 'exp', d: c.dExp, good: 'down', col: 'text-red-400', money: true },
+                    { l: 'PENDAPATAN BERSIH', k: 'net', d: c.dNet, good: 'up', col: 'text-emerald-400', money: true },
+                    { l: 'TRANSAKSI', k: 'count', d: c.dCount, good: 'up', col: 'text-sky-400', money: false },
+                  ];
+                  const fm = (v, money) => (money ? rpx(v) : String(v));
+                  const kNow = omsetPerKapster(transactions, c.start, c.end);
+                  const kPrev = c.pr && c.prev ? omsetPerKapster(transactions, c.pr.start, c.pr.end) : null;
+                  const kRows = Object.keys({ ...kNow, ...(kPrev || {}) }).map(n => ({ n, now: (kNow[n] || { omset: 0 }).omset, prev: kPrev ? (kPrev[n] || { omset: 0 }).omset : null })).sort((a, b) => b.now - a.now);
+
+                  // grafik tren
+                  const pts = c.trend.points, hasPrev = pts.some(q => q.prevOmset != null);
+                  let mx = Math.max(...pts.map(q => Math.max(q.omset, q.exp, q.prevOmset || 0)), 1);
+                  const mag = Math.pow(10, Math.floor(Math.log10(mx))); mx = Math.ceil(mx / (mag / 2)) * (mag / 2);
+                  const VW = 360, VH = 190, L = 40, R = 8, T = 10, B = 24, cw = VW - L - R, chh = VH - T - B;
+                  const slot = cw / pts.length, bw = Math.min(22, slot * 0.62);
+                  const X = (i) => L + slot * i + slot / 2, Y = (v) => T + chh - (v / mx) * chh;
+                  const kfmt = (v) => (v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1).replace('.', ',') + 'jt' : v >= 1e3 ? Math.round(v / 1e3) + 'rb' : String(Math.round(v)));
+                  const every = Math.ceil(pts.length / 8);
+                  const line = (key) => pts.map((q, i) => (q[key] == null ? null : `${X(i)},${Y(q[key])}`)).filter(Boolean).join(' ');
+                  const best = pts.reduce((a, q) => (q.omset > a.omset ? q : a), pts[0]);
+                  const avgOm = Math.round(pts.reduce((a, q) => a + q.omset, 0) / pts.length);
+                  const unit = c.trend.step === 1 ? 'hari' : c.trend.step === 7 ? 'minggu' : '30 hari';
+
+                  return (
+                    <>
+                      <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-4">
+                        <div>
+                          <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                            <TrendingUp size={16} className="text-amber-500" /> Perbandingan Periode ({pn(recapFilter)})
+                          </h3>
+                          <p className="text-[11px] text-neutral-400 mt-1">
+                            <b className="text-amber-400">{periodLabel(recapFilter, selectedDate)}</b>
+                            {c.prev ? <> dibanding <b className="text-neutral-300">{labelRentang(c.pr.start, c.pr.end)}</b></> : recapFilter === 'semua' ? ' · "Semua" tidak punya pembanding' : ' · belum ada data di periode sebelumnya'}
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          {tiles.map(t => (
+                            <div key={t.k} className="bg-inner border border-neutral-800 rounded-xl p-3 space-y-1.5">
+                              <p className="text-[10px] font-bold text-neutral-400">{t.l}</p>
+                              <p className={`text-base font-black ${t.col}`}>{fm(c.cur[t.k], t.money)}</p>
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-[10px] text-neutral-500">{c.prev ? `Sebelumnya ${fm(c.prev[t.k], t.money)}` : '—'}</span>
+                              </div>
+                              <Badge d={t.d} good={t.good} />
+                            </div>
+                          ))}
+                        </div>
+                        {c.prev && (
+                          <p className="text-[11px] text-neutral-400">
+                            Selisih bersih: <b className={c.dNet.diff >= 0 ? 'text-emerald-400' : 'text-red-400'}>{c.dNet.diff > 0 ? '+' : ''}{rpx(c.dNet.diff)}</b> · Rata-rata per transaksi {rpx(c.cur.avg)} (sebelumnya {rpx(c.prev.avg)})
+                          </p>
+                        )}
+                        {kRows.length > 0 && (
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-xs">
+                              <thead><tr className="text-neutral-400 text-left border-b border-neutral-800">
+                                <th className="py-2 font-bold">Kapster</th><th className="py-2 font-bold text-right">Omset</th>
+                                {kPrev && <><th className="py-2 font-bold text-right">Sebelumnya</th><th className="py-2 font-bold text-right">Δ</th></>}
+                              </tr></thead>
+                              <tbody>
+                                {kRows.map(r => {
+                                  const d = r.prev != null ? delta(r.now, r.prev) : null;
+                                  return (
+                                    <tr key={r.n} className="border-b border-neutral-800/60">
+                                      <td className="py-2 font-bold text-white capitalize">{r.n}</td>
+                                      <td className="py-2 text-right text-amber-400 font-bold">{rpx(r.now)}</td>
+                                      {kPrev && <>
+                                        <td className="py-2 text-right text-neutral-400">{rpx(r.prev)}</td>
+                                        <td className="py-2 text-right"><Badge d={d} good="up" /></td>
+                                      </>}
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-3">
+                        <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                          <TrendingUp size={16} className="text-amber-500" /> Grafik Tren ({pn(recapFilter)})
+                        </h3>
+                        <p className="text-[11px] text-neutral-400">
+                          {c.trend.note || `Per ${unit}`} · {labelRentang(c.trend.start, c.trend.end)}
+                        </p>
+                        <div className="bg-inner border border-neutral-800 rounded-xl p-2">
+                          <svg viewBox={`0 0 ${VW} ${VH}`} className="w-full h-auto" role="img" aria-label="Grafik tren omset dan pengeluaran">
+                            {[0, 1, 2, 3, 4].map(g => {
+                              const gy = T + chh - (chh * g) / 4;
+                              return (
+                                <g key={g}>
+                                  <line x1={L} x2={VW - R} y1={gy} y2={gy} stroke="#525252" strokeOpacity="0.35" strokeWidth="0.6" />
+                                  <text x={L - 4} y={gy + 3} textAnchor="end" fontSize="8" fill="#a3a3a3">{kfmt((mx * g) / 4)}</text>
+                                </g>
+                              );
+                            })}
+                            {pts.map((q, i) => (
+                              <g key={i}>
+                                {q.omset > 0 && <rect x={X(i) - bw / 2} y={Y(q.omset)} width={bw} height={Math.max(1, T + chh - Y(q.omset))} rx="2" style={{ fill: 'rgb(var(--ac-500))' }} />}
+                                {i % every === 0 && <text x={X(i)} y={VH - 8} textAnchor="middle" fontSize="8" fill="#a3a3a3">{q.label}</text>}
+                              </g>
+                            ))}
+                            {pts.length > 1 && <polyline points={line('exp')} fill="none" stroke="#f87171" strokeWidth="1.6" strokeLinejoin="round" />}
+                            {hasPrev && pts.length > 1 && <polyline points={line('prevOmset')} fill="none" stroke="#38bdf8" strokeWidth="1.6" strokeDasharray="4 3" strokeLinejoin="round" />}
+                            {pts.length <= 16 && pts.map((q, i) => (
+                              <g key={'d' + i}>
+                                <circle cx={X(i)} cy={Y(q.exp)} r="2" fill="#f87171" />
+                                {hasPrev && q.prevOmset != null && <circle cx={X(i)} cy={Y(q.prevOmset)} r="2" fill="#38bdf8" />}
+                              </g>
+                            ))}
+                          </svg>
+                        </div>
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-neutral-300">
+                          <span className="flex items-center gap-1.5"><i className="inline-block w-3 h-2.5 rounded-sm" style={{ background: 'rgb(var(--ac-500))' }} /> Omset</span>
+                          <span className="flex items-center gap-1.5"><i className="inline-block w-3 h-0.5 bg-red-400" /> Pengeluaran</span>
+                          {hasPrev && <span className="flex items-center gap-1.5"><i className="inline-block w-3 border-t-2 border-dashed border-sky-400" /> Omset periode sebelumnya</span>}
+                        </div>
+                        <p className="text-[11px] text-neutral-400">
+                          Tertinggi: <b className="text-amber-400">{best.label}</b> ({rpx(best.omset)}) · Rata-rata omset per {unit}: <b className="text-amber-400">{rpx(avgOm)}</b>
+                        </p>
+                      </div>
+                    </>
+                  );
+                })()}
 
                 {/* WEEKLY TREND CHART */}
                 <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-4">
@@ -3279,17 +3514,20 @@ export default function App() {
                       </button>
                     ))}
                   </div>
-{renderRangeBox(exportRange)}
+{renderRangeBox(exportRange, setExportRange)}
                   <p className="text-[11px] text-neutral-400">Periode laporan: <b className="text-amber-400">{periodLabel(exportRange, selectedDate)}</b>{exportRange === 'mingguan' ? ' (7 hari terakhir)' : ''}</p>
                   <button onClick={exportFullBackup} disabled={backingUp} className="w-full flex items-center justify-center gap-2 p-3.5 bg-amber-500 text-black border border-amber-400 rounded-xl font-extrabold text-xs disabled:opacity-60">
                     <Download size={18} /> {backingUp ? 'Mengunduh semua data…' : 'Cadangkan SEMUA Data (lengkap)'}
                   </button>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
                     <button onClick={() => exportToExcel()} className="flex items-center justify-center gap-2 p-3.5 bg-emerald-600/15 text-emerald-400 border border-emerald-500/30 rounded-xl font-bold text-xs">
                       <Download size={18} /> Download Excel ({pn(exportRange)})
                     </button>
                     <button onClick={sendReportWA} className="flex items-center justify-center gap-2 p-3.5 bg-[#25D366]/15 text-[#25D366] border border-[#25D366]/30 rounded-xl font-bold text-xs">
                       <Share2 size={18} /> Kirim Rekap ke WhatsApp
+                    </button>
+                    <button onClick={exportToPdf} disabled={pdfBusy} className="flex items-center justify-center gap-2 p-3.5 bg-sky-500/15 text-sky-400 border border-sky-500/30 rounded-xl font-bold text-xs disabled:opacity-60">
+                      <FileText size={18} /> {pdfBusy ? 'Membuat PDF…' : `Unduh PDF (${pn(exportRange)})`}
                     </button>
                   </div>
                 </div>
