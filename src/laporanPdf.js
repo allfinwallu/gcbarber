@@ -117,8 +117,8 @@ export async function buatLaporanPdf(data) {
   const kpis = [
     { l: 'OMSET', v: rpFmt(k.omset), d: p && data.dOmset, good: 'up', c: C.gold },
     { l: 'PENGELUARAN', v: rpFmt(k.exp), d: p && data.dExp, good: 'down', c: C.red },
-    { l: 'PENDAPATAN BERSIH', v: rpFmt(k.net), d: p && data.dNet, good: 'up', c: C.green },
-    { l: 'TRANSAKSI', v: String(k.count), d: p && data.dCount, good: 'up', c: C.blue },
+    { l: 'GAJI KAPSTER', v: rpFmt(k.gaji), d: p && data.dGaji, good: 'down', c: C.blue },
+    { l: 'TOTAL KEPALA', v: k.count + ' kepala', d: p && data.dCount, good: 'up', c: C.green },
   ];
   const gap = 8, bw = (W - gap * 3) / 4, bh = 62;
   kpis.forEach((q, i) => {
@@ -133,7 +133,27 @@ export async function buatLaporanPdf(data) {
       text(`${pctText(q.d)} vs sebelumnya`, x + 10, y - 33, { size: 7.5, bold: true, color: col, maxW: bw - 16 });
     } else text('tanpa pembanding', x + 10, y - 33, { size: 7.5, color: C.mute });
   });
-  y -= bh + 14;
+  y -= bh + 8;
+
+  // ---------- Band: bersih ruko setelah pengeluaran & gaji ----------
+  {
+    const hh = 58, top = y + 4;
+    page.drawRectangle({ x: M, y: top - hh, width: W, height: hh, color: C.head });
+    page.drawRectangle({ x: M, y: top - hh, width: 5, height: hh, color: C.gold });
+    text('PENDAPATAN BERSIH RUKO', M + 16, top - 18, { size: 8.5, bold: true, color: C.goldLt });
+    text('setelah dikurangi seluruh pengeluaran dan gaji kapster', M + 16, top - 30, { size: 7.5, color: rgb(0.75, 0.8, 0.77) });
+    text(rpFmt(k.ruko), M + 16, top - 50, { size: 19, bold: true, color: k.ruko < 0 ? rgb(1, 0.55, 0.55) : C.white });
+    // rumus di kanan
+    const fx = A4[0] - M - 12;
+    text(`Omset ${rpFmt(k.omset)}`, fx, top - 15, { size: 8, color: C.white, align: 'right' });
+    text(`- Pengeluaran ${rpFmt(k.exp)}`, fx, top - 28, { size: 8, color: rgb(1, 0.7, 0.7), align: 'right' });
+    text(`- Gaji kapster ${rpFmt(k.gaji)}`, fx, top - 41, { size: 8, color: rgb(1, 0.7, 0.7), align: 'right' });
+    if (p && data.dRuko) {
+      const d = data.dRuko, ok = d.dir === 'up', col = d.dir === 'flat' ? C.goldLt : ok ? rgb(0.45, 0.9, 0.65) : rgb(1, 0.55, 0.55);
+      text(`${pctText(d)} vs periode sebelumnya`, fx, top - 54, { size: 8, bold: true, color: col, align: 'right' });
+    }
+    y = top - hh - 24;
+  }
 
   // ---------- Perbandingan periode ----------
   if (p) {
@@ -149,8 +169,10 @@ export async function buatLaporanPdf(data) {
       [
         row('Omset', k.omset, p.omset, data.dOmset, 'up'),
         row('Pengeluaran', k.exp, p.exp, data.dExp, 'down'),
-        row('Pendapatan bersih', k.net, p.net, data.dNet, 'up'),
-        row('Jumlah transaksi', k.count, p.count, data.dCount, 'up', false),
+        row('Bersih sebelum gaji', k.net, p.net, data.dNet, 'up'),
+        row('Gaji kapster', k.gaji, p.gaji, data.dGaji, 'down'),
+        row('Bersih ruko (setelah gaji)', k.ruko, p.ruko, data.dRuko, 'up'),
+        row('Total kepala dipotong', k.count, p.count, data.dCount, 'up', false),
         row('Rata-rata per transaksi', k.avg, p.avg, data.dAvg, 'up'),
       ]
     );
@@ -207,6 +229,18 @@ export async function buatLaporanPdf(data) {
     ]
   );
 
+  // ---------- Perhitungan bersih ruko ----------
+  section('Perhitungan Bersih Ruko');
+  table(
+    [{ h: 'Komponen', w: 4 }, { h: 'Jumlah', w: 2.4, a: 'right' }],
+    [
+      ['Pendapatan kotor (omset)  -  ' + k.count + ' kepala', rpFmt(k.omset)],
+      { cells: ['(-) Seluruh pengeluaran / pemakaian', '-' + rpFmt(k.exp).replace('-', '')], colors: [C.ink, C.red] },
+      { cells: ['(-) Gaji / bagi hasil seluruh kapster', '-' + rpFmt(k.gaji).replace('-', '')], colors: [C.ink, C.red] },
+      { cells: ['Pendapatan bersih ruko', rpFmt(k.ruko)], bold: true, fill: C.goldLt, colors: [C.ink, k.ruko < 0 ? C.red : C.green] },
+    ]
+  );
+
   // ---------- Pengeluaran ----------
   if (data.kel) {
     section('Pengeluaran per Kelompok');
@@ -228,12 +262,12 @@ export async function buatLaporanPdf(data) {
     const rows = data.kapster.map(q => {
       const d = q.dOmset;
       const col = !d || d.dir === 'flat' ? C.mute : d.dir === 'up' ? C.green : C.red;
-      return { cells: [q.name, String(q.count), rpFmt(q.omset), rpFmt(q.tunai), rpFmt(q.qris), rpFmt(q.expTotal), p ? (d ? pctText(d) : '-') : ''], colors: [C.ink, C.ink, C.ink, C.ink, C.ink, C.ink, col] };
+      return { cells: [q.name, String(q.count), rpFmt(q.omset), q.ratio || '-', rpFmt(q.share || 0), rpFmt(q.expTotal), p ? (d ? pctText(d) : '-') : ''], colors: [C.ink, C.ink, C.ink, C.mute, C.ink, C.ink, col] };
     });
     const sum = (key) => data.kapster.reduce((a, q) => a + q[key], 0);
-    rows.push({ cells: ['Total', String(sum('count')), rpFmt(sum('omset')), rpFmt(sum('tunai')), rpFmt(sum('qris')), rpFmt(sum('expTotal')), ''], bold: true, fill: C.goldLt });
+    rows.push({ cells: ['Total', String(sum('count')), rpFmt(sum('omset')), '', rpFmt(sum('share')), rpFmt(sum('expTotal')), ''], bold: true, fill: C.goldLt });
     table(
-      [{ h: 'Kapster', w: 1.8 }, { h: 'Trx', w: 0.7, a: 'right' }, { h: 'Omset', w: 2, a: 'right' }, { h: 'Tunai', w: 1.8, a: 'right' }, { h: 'QRIS', w: 1.8, a: 'right' }, { h: 'Pengeluaran', w: 1.9, a: 'right' }, { h: p ? '% omset' : '', w: 1.1, a: 'right' }],
+      [{ h: 'Kapster', w: 1.8 }, { h: 'Kepala', w: 0.9, a: 'right' }, { h: 'Omset', w: 2, a: 'right' }, { h: 'Skema', w: 1, a: 'right' }, { h: 'Gaji (bagi hasil)', w: 2.1, a: 'right' }, { h: 'Pengeluaran', w: 1.9, a: 'right' }, { h: p ? '% omset' : '', w: 1.1, a: 'right' }],
       rows
     );
   }

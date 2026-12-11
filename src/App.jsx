@@ -9,6 +9,9 @@ import KantorAI, { OfficeIcon } from './KantorAI';
 import { useOfficeEvents } from './useOfficeEvents';
 import QrisPanel from './QrisPanel';
 import * as XLSX from 'xlsx';
+import { buatLaporanPdf } from './laporanPdf';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { prevRangeOf, summarizeRange, omsetPerKapster, delta, buildTrend, topLayanan, labelRentang } from './laporanUtil';
 
 // ---- Mode offline: antrean kirim + cache data di HP ----
@@ -1241,7 +1244,11 @@ export default function App() {
       const pct = emp ? (parseFloat((emp.ratio || '').split('/')[0]) || 60) : 0;
       return { name, count: etx.length, services, addons, tunai, qris, omset: tunai + qris, expTunai, expQris, expTotal: expTunai + expQris, vCount, vTotal, ratio, share: ((tunai + qris) * pct) / 100 };
     }).filter(k => k.count > 0 || k.expTotal > 0 || employees.some(e => e.name.toLowerCase() === k.name.toLowerCase() && e.active));
-    return { tx, exp, sav, inT, inQ, outT, outQ, outOwner, outKapster, outUmum, kel, perOrang, tabungan, voucherCount, voucherTotal, vExp, perKapster };
+    // Kepala = jumlah transaksi. Gaji = bagi hasil seluruh kapster. Bersih ruko = omset - semua pengeluaran - gaji.
+    const totalKepala = tx.length;
+    const totalGaji = perKapster.reduce((a, k) => a + k.share, 0);
+    const bersihRuko = inT + inQ - (outT + outQ) - totalGaji;
+    return { tx, exp, sav, inT, inQ, outT, outQ, outOwner, outKapster, outUmum, kel, perOrang, tabungan, voucherCount, voucherTotal, vExp, perKapster, totalKepala, totalGaji, bersihRuko };
   };
 
   const fmtCounts = (obj, plus) => Object.entries(obj).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([n, q]) => `${plus ? '+ ' : ''}${n} ${q}x`).join(', ');
@@ -1343,7 +1350,10 @@ export default function App() {
       {},
       { "Keterangan": "Pendapatan (omset)", "Tunai": r.inT, "QRIS": r.inQ, "Total": totalIn },
       { "Keterangan": "Pengeluaran", "Tunai": r.outT, "QRIS": r.outQ, "Total": totalOut },
-      { "Keterangan": "PENDAPATAN BERSIH", "Tunai": r.inT - r.outT, "QRIS": r.inQ - r.outQ, "Total": totalIn - totalOut },
+      { "Keterangan": "PENDAPATAN BERSIH (omset - pengeluaran, sebelum gaji)", "Tunai": r.inT - r.outT, "QRIS": r.inQ - r.outQ, "Total": totalIn - totalOut },
+      { "Keterangan": "Gaji / bagi hasil seluruh kapster", "Tunai": '', "QRIS": '', "Total": r.totalGaji },
+      { "Keterangan": "PENDAPATAN BERSIH RUKO (setelah pengeluaran & gaji)", "Tunai": '', "QRIS": '', "Total": r.bersihRuko },
+      { "Keterangan": "TOTAL KEPALA DIPOTONG", "Tunai": '', "QRIS": '', "Total": r.totalKepala },
       {},
       { "Keterangan": "  Pengeluaran Owner", "Tunai": r.kel.OWNER.tunai, "QRIS": r.kel.OWNER.qris, "Total": r.kel.OWNER.total },
       { "Keterangan": "  Pengeluaran Kapster (semua kapster)", "Tunai": r.kel.KAPSTER.tunai, "QRIS": r.kel.KAPSTER.qris, "Total": r.kel.KAPSTER.total },
@@ -1487,19 +1497,18 @@ export default function App() {
       const rep = buildReport(range);
       const pk = cmp.pr && cmp.prev ? omsetPerKapster(transactions, cmp.pr.start, cmp.pr.end) : null;
       const kapster = rep.perKapster.filter(k => k.count > 0 || k.expTotal > 0).map(k => ({
-        name: k.name, count: k.count, omset: k.omset, tunai: k.tunai, qris: k.qris, expTotal: k.expTotal,
+        name: k.name, count: k.count, omset: k.omset, tunai: k.tunai, qris: k.qris, expTotal: k.expTotal, ratio: k.ratio, share: k.share,
         dOmset: pk ? delta(k.omset, (pk[k.name.toLowerCase()] || { omset: 0 }).omset) : null,
       }));
       let logoBytes = null;
       try { const r = await fetch(logo); if (r.ok) logoBytes = new Uint8Array(await r.arrayBuffer()); } catch (e) {}
-      const { buatLaporanPdf } = await import('./laporanPdf');
       const bytes = await buatLaporanPdf({
         title: 'Laporan Keuangan', shopName: 'GC Barber',
         periodName: range === 'atur' ? 'Rentang tanggal' : range === 'semua' ? 'Semua data' : periodName(range),
         periodLabel: range === 'semua' ? labelRentang(cmp.start, cmp.end) : periodLabel(range, selectedDate),
         prevLabel: cmp.pr ? labelRentang(cmp.pr.start, cmp.pr.end) : '',
         generatedAt: new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()) + ' WIB',
-        cur: cmp.cur, prev: cmp.prev, dOmset: cmp.dOmset, dExp: cmp.dExp, dNet: cmp.dNet, dCount: cmp.dCount, dAvg: cmp.dAvg,
+        cur: cmp.cur, prev: cmp.prev, dOmset: cmp.dOmset, dExp: cmp.dExp, dNet: cmp.dNet, dCount: cmp.dCount, dAvg: cmp.dAvg, dGaji: cmp.dGaji, dRuko: cmp.dRuko,
         trend: cmp.trend, kel: rep.kel, kapster,
         layanan: topLayanan(transactions, cmp.start, cmp.end),
         voucher: { count: rep.voucherCount, total: rep.voucherTotal },
@@ -1515,16 +1524,19 @@ export default function App() {
       };
       if (window.Capacitor?.isNativePlatform?.()) {
         // Di APK, unduhan biasa tidak tersimpan ke HP. Simpan dulu, lalu buka menu bagikan (Simpan ke File / WhatsApp / Drive, dll).
+        const cap = window.Capacitor;
+        if (cap.isPluginAvailable && (!cap.isPluginAvailable('Filesystem') || !cap.isPluginAvailable('Share'))) {
+          alert('APK di HP ini versi lama, belum punya fitur simpan/bagikan file.\n\nSolusi: build ulang APK lewat GitHub Actions (Build APK Android), lalu install APK barunya. Setelah itu tombol PDF akan membuka menu bagikan.');
+          return;
+        }
         try {
-          const { Filesystem, Directory } = await import('@capacitor/filesystem');
-          const { Share } = await import('@capacitor/share');
           let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
           const saved = await Filesystem.writeFile({ path: fileName, data: btoa(bin), directory: Directory.Cache });
           await Share.share({ title: fileName, text: 'Laporan GC Barber', url: saved.uri, dialogTitle: 'Simpan / kirim laporan PDF' });
         } catch (err) {
-          if (/cancel|dismiss/i.test(String(err && err.message))) return; // pengguna menutup menu bagikan
-          downloadWeb();
-          alert('PDF belum bisa dibagikan dari HP ini. Pasang APK versi terbaru (ada plugin Berkas & Bagikan), lalu coba lagi.');
+          const msg = String((err && err.message) || err || '');
+          if (/cancel|dismiss/i.test(msg)) return; // pengguna menutup menu bagikan
+          alert('PDF dibuat tetapi gagal dibagikan: ' + msg + '\n\nKalau pesan ini menyebut "not implemented", build ulang APK dulu.');
         }
       } else {
         // Browser HP/komputer: bila bisa, buka menu bagikan; kalau tidak, unduh biasa
@@ -1564,8 +1576,13 @@ export default function App() {
     }
     m += `\n🎟️ *VOUCHER*: ${r.voucherCount} voucher = ${rp(r.voucherTotal)} (tunai, sudah termasuk pengeluaran)\n`;
     m += `---------------------------\n`;
-    m += `✅ *PENDAPATAN BERSIH: ${rp(totalIn - totalOut)}*\n`;
+    m += `✅ *PENDAPATAN BERSIH: ${rp(totalIn - totalOut)}* (sebelum gaji)\n`;
     m += `• Bersih Tunai: ${rp(r.inT - r.outT)}\n• Bersih QRIS: ${rp(r.inQ - r.outQ)}\n`;
+    m += `---------------------------\n`;
+    m += `✂️ *TOTAL KEPALA DIPOTONG: ${r.totalKepala} kepala*\n`;
+    m += `💼 Gaji / bagi hasil kapster: ${rp(r.totalGaji)}\n`;
+    r.perKapster.filter(k => k.share > 0).forEach(k => { m += `   - ${k.name.toUpperCase()} (${k.ratio}): ${rp(k.share)}\n`; });
+    m += `🏪 *BERSIH RUKO (setelah pengeluaran & gaji): ${rp(r.bersihRuko)}*\n`;
     m += `🏦 Tabungan Ruko (setoran): ${rp(r.tabungan)}\n`;
     m += `---------------------------\n`;
     m += `*Performa Kapster (${pn(exportRange)}):*\n`;
@@ -2038,20 +2055,28 @@ export default function App() {
   const weeklyTrend = getWeeklyTrend();
 
   // ---- Perbandingan periode & tren untuk rentang terpilih (dipakai kartu Rekap dan PDF) ----
+  const gajiRange = (start, end) => {
+    const m = omsetPerKapster(transactions, start, end);
+    return Object.entries(m).reduce((a, [nm, v]) => {
+      const emp = employees.find(e => e.name.toLowerCase() === nm);
+      return a + (emp ? (v.omset * (parseFloat((emp.ratio || '').split('/')[0]) || 60)) / 100 : 0);
+    }, 0);
+  };
+  const withRuko = (x, start, end) => { const gaji = gajiRange(start, end); return { ...x, gaji, ruko: x.net - gaji }; };
   const buildCompare = (type, ref) => {
     let { start, end } = periodRange(type, ref);
     if (type === 'semua') {
       const ds = transactions.map(t => String(t.date || '').slice(0, 10)).filter(Boolean).sort();
       start = ds[0] || ref; end = ds[ds.length - 1] > ref ? ds[ds.length - 1] : ref;
     }
-    const cur = summarizeRange(transactions, expenses, start, end, expMethod);
+    const cur = withRuko(summarizeRange(transactions, expenses, start, end, expMethod), start, end);
     const pr = prevRangeOf(type, start, end);
-    let prev = pr ? summarizeRange(transactions, expenses, pr.start, pr.end, expMethod) : null;
+    let prev = pr ? withRuko(summarizeRange(transactions, expenses, pr.start, pr.end, expMethod), pr.start, pr.end) : null;
     if (prev && prev.count === 0 && prev.exp === 0) prev = null; // belum ada data pembanding
     const dd = (key) => (prev ? delta(cur[key], prev[key]) : null);
     return {
       type, start, end, pr, cur, prev,
-      dOmset: dd('omset'), dExp: dd('exp'), dNet: dd('net'), dCount: dd('count'), dAvg: dd('avg'),
+      dOmset: dd('omset'), dExp: dd('exp'), dNet: dd('net'), dCount: dd('count'), dAvg: dd('avg'), dGaji: dd('gaji'), dRuko: dd('ruko'),
       trend: buildTrend(transactions, expenses, start, end, type),
     };
   };
@@ -3422,8 +3447,10 @@ export default function App() {
                   const tiles = [
                     { l: 'OMSET', k: 'omset', d: c.dOmset, good: 'up', col: 'text-amber-400', money: true },
                     { l: 'PENGELUARAN', k: 'exp', d: c.dExp, good: 'down', col: 'text-red-400', money: true },
-                    { l: 'PENDAPATAN BERSIH', k: 'net', d: c.dNet, good: 'up', col: 'text-emerald-400', money: true },
-                    { l: 'TRANSAKSI', k: 'count', d: c.dCount, good: 'up', col: 'text-sky-400', money: false },
+                    { l: 'BERSIH (SEBELUM GAJI)', k: 'net', d: c.dNet, good: 'up', col: 'text-emerald-400', money: true },
+                    { l: 'GAJI KAPSTER', k: 'gaji', d: c.dGaji, good: 'down', col: 'text-sky-400', money: true },
+                    { l: 'BERSIH RUKO', k: 'ruko', d: c.dRuko, good: 'up', col: 'text-emerald-400', money: true },
+                    { l: 'KEPALA DIPOTONG', k: 'count', d: c.dCount, good: 'up', col: 'text-amber-400', money: false },
                   ];
                   const fm = (v, money) => (money ? rpx(v) : String(v));
                   const kNow = omsetPerKapster(transactions, c.start, c.end);
@@ -3446,6 +3473,23 @@ export default function App() {
 
                   return (
                     <>
+                      <div className="bg-card border border-amber-500/40 rounded-2xl p-5 shadow-xl space-y-3">
+                        <p className="text-[11px] font-bold text-neutral-400 uppercase">Ringkasan Ruko · {periodLabel(recapFilter, selectedDate)}</p>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="bg-inner border border-neutral-800 rounded-xl p-3">
+                            <p className="text-[10px] font-bold text-neutral-400">TOTAL KEPALA DIPOTONG</p>
+                            <p className="text-2xl font-black text-amber-400">{c.cur.count}<span className="text-xs font-bold text-neutral-400"> kepala</span></p>
+                          </div>
+                          <div className="bg-inner border border-neutral-800 rounded-xl p-3">
+                            <p className="text-[10px] font-bold text-neutral-400">BERSIH RUKO</p>
+                            <p className={`text-xl font-black ${c.cur.ruko < 0 ? 'text-red-400' : 'text-emerald-400'}`}>{rpx(c.cur.ruko)}</p>
+                          </div>
+                        </div>
+                        <p className="text-[11px] text-neutral-400 leading-relaxed">
+                          Omset <b className="text-white">{rpx(c.cur.omset)}</b> − pengeluaran <b className="text-red-400">{rpx(c.cur.exp)}</b> − gaji kapster <b className="text-sky-400">{rpx(c.cur.gaji)}</b> = <b className={c.cur.ruko < 0 ? 'text-red-400' : 'text-emerald-400'}>{rpx(c.cur.ruko)}</b>
+                        </p>
+                      </div>
+
                       <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-4">
                         <div>
                           <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -3470,7 +3514,7 @@ export default function App() {
                         </div>
                         {c.prev && (
                           <p className="text-[11px] text-neutral-400">
-                            Selisih bersih: <b className={c.dNet.diff >= 0 ? 'text-emerald-400' : 'text-red-400'}>{c.dNet.diff > 0 ? '+' : ''}{rpx(c.dNet.diff)}</b> · Rata-rata per transaksi {rpx(c.cur.avg)} (sebelumnya {rpx(c.prev.avg)})
+                            Selisih bersih ruko: <b className={c.dRuko.diff >= 0 ? 'text-emerald-400' : 'text-red-400'}>{c.dRuko.diff > 0 ? '+' : ''}{rpx(c.dRuko.diff)}</b> · Rata-rata per transaksi {rpx(c.cur.avg)} (sebelumnya {rpx(c.prev.avg)})
                           </p>
                         )}
                         {kRows.length > 0 && (
