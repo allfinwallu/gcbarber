@@ -25,3 +25,6 @@ Menu baru **Tata Letak Kartu** ada di bawah pilihan warna: jendela Tema (ikon pa
 - Tersimpan per HP dan bisa dipadukan dengan 10 tema warna.
 - File baru: `src/cardThemes.css`, folder `src/cardChars/` (gambar karakter), ubah: `src/main.jsx`, `src/App.jsx`.
 - Tema kartu cukup update web (Vercel); tidak perlu build APK ulang, kecuali PDF di atas.
+
+## Total Kepala & Bersih Ruko
+Di PDF, Excel (sheet Ringkasan), pesan WhatsApp, dan tab Rekap sekarang tampil: **total kepala dipotong**, **gaji/bagi hasil kapster** (omset × skema tiap kapster), dan **bersih ruko = omset − seluruh pengeluaran − gaji kapster**.
