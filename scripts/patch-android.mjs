@@ -124,3 +124,24 @@ if (!gr.includes('android-signing')) {
     console.log('okhttp ditambahkan');
   }
 }
+
+// 6) Ikon aplikasi = logo GC Barbershop (menggantikan ikon bawaan Capacitor) + layar pembuka hitam
+{
+  const srcRes = 'android-icons/res', dstRes = 'android/app/src/main/res';
+  if (fs.existsSync(srcRes)) {
+    // hapus ikon bawaan (png/webp/xml) supaya tidak bentrok nama
+    for (const d of fs.readdirSync(dstRes)) {
+      if (!d.startsWith('mipmap')) continue;
+      for (const f of fs.readdirSync(path.join(dstRes, d))) {
+        if (f.startsWith('ic_launcher')) fs.rmSync(path.join(dstRes, d, f));
+      }
+    }
+    fs.cpSync(srcRes, dstRes, { recursive: true, force: true });
+    const stylesPath = path.join(dstRes, 'values/styles.xml');
+    if (fs.existsSync(stylesPath)) {
+      const st = fs.readFileSync(stylesPath, 'utf8');
+      if (st.includes('@drawable/splash')) fs.writeFileSync(stylesPath, st.replaceAll('@drawable/splash', '@color/gc_splash_bg'));
+    }
+    console.log('Ikon aplikasi & layar pembuka diganti dengan logo GC Barbershop');
+  }
+}
