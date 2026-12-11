@@ -10,9 +10,10 @@ import { useOfficeEvents } from './useOfficeEvents';
 import QrisPanel from './QrisPanel';
 import * as XLSX from 'xlsx';
 import { buatLaporanPdf } from './laporanPdf';
+import { buatGajiPdf } from './gajiPdf';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { prevRangeOf, summarizeRange, omsetPerKapster, delta, buildTrend, topLayanan, labelRentang } from './laporanUtil';
+import { diffDays, prevRangeOf, summarizeRange, omsetPerKapster, delta, buildTrend, topLayanan, labelRentang } from './laporanUtil';
 
 // ---- Mode offline: antrean kirim + cache data di HP ----
 const QUEUE_KEY = 'gc_offline_queue_v1';
@@ -1486,6 +1487,42 @@ export default function App() {
     }
   };
 
+  // Simpan/bagikan PDF: di APK lewat menu bagikan HP, di browser lewat unduhan biasa
+  const simpanPdf = async (bytes, fileName) => {
+    const downloadWeb = () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      a.download = fileName;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    };
+    if (window.Capacitor?.isNativePlatform?.()) {
+      // Di APK, unduhan biasa tidak tersimpan ke HP. Simpan dulu, lalu buka menu bagikan (Simpan ke File / WhatsApp / Drive, dll).
+      const cap = window.Capacitor;
+      if (cap.isPluginAvailable && (!cap.isPluginAvailable('Filesystem') || !cap.isPluginAvailable('Share'))) {
+        alert('APK di HP ini versi lama, belum punya fitur simpan/bagikan file.\n\nSolusi: build ulang APK lewat GitHub Actions (Build APK Android), lalu install APK barunya. Setelah itu tombol PDF akan membuka menu bagikan.');
+        return;
+      }
+      try {
+        let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        const saved = await Filesystem.writeFile({ path: fileName, data: btoa(bin), directory: Directory.Cache });
+        await Share.share({ title: fileName, text: 'Laporan GC Barber', url: saved.uri, dialogTitle: 'Simpan / kirim laporan PDF' });
+      } catch (err) {
+        const msg = String((err && err.message) || err || '');
+        if (/cancel|dismiss/i.test(msg)) return; // pengguna menutup menu bagikan
+        alert('PDF dibuat tetapi gagal dibagikan: ' + msg + '\n\nKalau pesan ini menyebut "not implemented", build ulang APK dulu.');
+      }
+    } else {
+      // Browser HP/komputer: bila bisa, buka menu bagikan; kalau tidak, unduh biasa
+      const file = new File([bytes], fileName, { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: fileName }); }
+        catch (err) { if (!(err && err.name === 'AbortError')) downloadWeb(); }
+      } else downloadWeb();
+      alert('PDF laporan siap.');
+    }
+  };
+
   // ---- PDF laporan rapi: ringkasan, perbandingan periode, grafik tren, kas, pengeluaran, kapster ----
   const [pdfBusy, setPdfBusy] = useState(false);
   const exportToPdf = async () => {
@@ -1515,41 +1552,38 @@ export default function App() {
         logoBytes,
       });
       const fileName = `Laporan_GCBarber_${range === 'atur' ? 'rentang' : range}_${cmp.start === cmp.end ? cmp.start : cmp.start + '_sd_' + cmp.end}.pdf`;
-      const downloadWeb = () => {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-        a.download = fileName;
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      };
-      if (window.Capacitor?.isNativePlatform?.()) {
-        // Di APK, unduhan biasa tidak tersimpan ke HP. Simpan dulu, lalu buka menu bagikan (Simpan ke File / WhatsApp / Drive, dll).
-        const cap = window.Capacitor;
-        if (cap.isPluginAvailable && (!cap.isPluginAvailable('Filesystem') || !cap.isPluginAvailable('Share'))) {
-          alert('APK di HP ini versi lama, belum punya fitur simpan/bagikan file.\n\nSolusi: build ulang APK lewat GitHub Actions (Build APK Android), lalu install APK barunya. Setelah itu tombol PDF akan membuka menu bagikan.');
-          return;
-        }
-        try {
-          let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-          const saved = await Filesystem.writeFile({ path: fileName, data: btoa(bin), directory: Directory.Cache });
-          await Share.share({ title: fileName, text: 'Laporan GC Barber', url: saved.uri, dialogTitle: 'Simpan / kirim laporan PDF' });
-        } catch (err) {
-          const msg = String((err && err.message) || err || '');
-          if (/cancel|dismiss/i.test(msg)) return; // pengguna menutup menu bagikan
-          alert('PDF dibuat tetapi gagal dibagikan: ' + msg + '\n\nKalau pesan ini menyebut "not implemented", build ulang APK dulu.');
-        }
-      } else {
-        // Browser HP/komputer: bila bisa, buka menu bagikan; kalau tidak, unduh biasa
-        const file = new File([bytes], fileName, { type: 'application/pdf' });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          try { await navigator.share({ files: [file], title: fileName }); }
-          catch (err) { if (!(err && err.name === 'AbortError')) downloadWeb(); }
-        } else downloadWeb();
-        alert('PDF laporan siap.');
-      }
+      await simpanPdf(bytes, fileName);
     } catch (e) {
       alert('PDF gagal dibuat: ' + (e && e.message ? e.message : e));
     } finally { setPdfBusy(false); }
+  };
+
+  // ---- PDF Total Gaji Kapster: ringkasan gaji + jumlah layanan, mengikuti periode di tab Gaji ----
+  const [gajiPdfBusy, setGajiPdfBusy] = useState(false);
+  const exportGajiPdf = async () => {
+    if (gajiPdfBusy) return;
+    setGajiPdfBusy(true);
+    try {
+      const range = gajiFilter;
+      const cmp = buildCompare(range, selectedDate);
+      const rep = buildReport(range);
+      const kapster = rep.perKapster.filter(k => k.count > 0 || employees.some(e => e.active && e.name.toLowerCase() === k.name.toLowerCase())).map(k => ({
+        name: k.name, ratio: k.ratio, count: k.count, omset: k.omset, gaji: k.share, services: k.services, addons: k.addons,
+      }));
+      let logoBytes = null;
+      try { const r = await fetch(logo); if (r.ok) logoBytes = new Uint8Array(await r.arrayBuffer()); } catch (e) {}
+      const bytes = await buatGajiPdf({
+        shopName: 'GC Barber',
+        periodName: range === 'atur' ? 'Rentang tanggal' : range === 'semua' ? 'Semua data' : periodName(range),
+        periodLabel: range === 'semua' ? labelRentang(cmp.start, cmp.end) : periodLabel(range, selectedDate),
+        days: diffDays(cmp.start, cmp.end) + 1,
+        generatedAt: new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()) + ' WIB',
+        kapster, logoBytes,
+      });
+      await simpanPdf(bytes, `Gaji_Kapster_GCBarber_${cmp.start === cmp.end ? cmp.start : cmp.start + '_sd_' + cmp.end}.pdf`);
+    } catch (e) {
+      alert('PDF gaji gagal dibuat: ' + (e && e.message ? e.message : e));
+    } finally { setGajiPdfBusy(false); }
   };
 
   const sendReportWA = () => {
@@ -3313,6 +3347,11 @@ export default function App() {
                     ))}
                   </div>
 {renderRangeBox(gajiFilter, setGajiFilter)}
+                  <p className="text-[11px] text-neutral-400">Periode: <b className="text-amber-400">{periodLabel(gajiFilter, selectedDate)}</b></p>
+                  <button type="button" onClick={exportGajiPdf} disabled={gajiPdfBusy}
+                    className="w-full flex items-center justify-center gap-2 p-3.5 bg-sky-500/15 text-sky-400 border border-sky-500/30 rounded-xl font-bold text-xs disabled:opacity-60">
+                    <FileText size={18} /> {gajiPdfBusy ? 'Membuat PDF…' : `Unduh PDF Total Gaji Kapster (${pn(gajiFilter)})`}
+                  </button>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
