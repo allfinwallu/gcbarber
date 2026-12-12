@@ -238,7 +238,7 @@ input:focus{border-color:var(--brass);outline:none}
 <script>
 // Database SAMA dengan aplikasi kasir (kunci anon memang publik; keamanan diatur RLS dan fungsi di server)
 const sb=supabase.createClient('https://vezwrqepspisxeinyffi.supabase.co','sb_publishable_A52DUTcMdtX5wYJkBk3j1A_mCroxKK8');
-const S={view:'flow',my:[],queue:null,walk:null,qFor:null,outlets:[],services:[],emps:[],outlet:null,service:null,emp:null,date:'',time:'',name:'',phone:'',taken:[],wa:'',i:0,done:null};
+const S={view:'flow',my:[],queue:null,walk:null,wlist:[],qFor:null,outlets:[],services:[],emps:[],outlet:null,service:null,emp:null,date:'',time:'',name:'',phone:'',taken:[],wa:'',i:0,done:null};
 const DAYS=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'],DS=['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
 const MON=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'],MS=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 const $=id=>document.getElementById(id);
@@ -330,7 +330,8 @@ function paintWalk(){const t=$('wtile');if(!t)return;const w=S.walk;
  const wait=w.reduce((a,x)=>a+x.waiting,0),srv=w.reduce((a,x)=>a+x.serving,0);
  t.style.display='block';$('wn').innerHTML=`${wait+srv} <small>orang</small>`;
  $('wd').textContent=wait+srv?`${wait} menunggu, ${srv} sedang dicukur. Jam bisa lebih lama dari biasanya.`:'Tidak ada pelanggan walk-in, toko lega'}
-async function loadWalk(){const{data,error}=await sb.rpc('walkin_info');
+async function loadWalk(){sb.rpc('walkin_list').then(r=>{S.wlist=(!r.error&&Array.isArray(r.data))?r.data.map(x=>({employee:String(x.employee||'').toLowerCase(),status:x.status,jam:x.jam})):[];if($('slots'))paintSlots()});
+ const{data,error}=await sb.rpc('walkin_info');
  S.walk=error?'na':(data||[]).map(x=>({employee:String(x.employee||'').toLowerCase(),waiting:Number(x.waiting),serving:Number(x.serving)}));paintWalk();paintBits()}
 function paintQueue(){paintBits();paintWalk();const n=$('qn'),d=$('qd');if(!n)return;const q=S.queue;
  if(q==null){n.textContent='-';d.textContent='Memuat...';return}
@@ -369,12 +370,17 @@ async function enterTime(){
  if(S.date){const my=S.date;await loadTaken();if(S.date===my)paintSlots()}}
 function markDates(){document.querySelectorAll('.d').forEach(b=>{const on=b.dataset.v===S.date;b.classList.toggle('sel',on);if(on)b.scrollIntoView({inline:'nearest',block:'nearest'})})}
 async function loadTaken(){S.taken=[];if(!S.emp||!S.date)return;const{data}=await sb.rpc('booked_slots',{p_date:S.date,p_employee:S.emp});S.taken=(data||[]).map(r=>r.slot)}
+function jadwalBox(){const k=String(S.emp||'').toLowerCase(),isT=S.date===today();
+ const bk=[...S.taken].sort(),wk=isT?S.wlist.filter(x=>x.employee===k||x.employee===''):[];
+ const bc=bk.length?bk.map(t=>`<span class="chip p">${t}</span>`).join(''):'<span class="hint" style="margin:0">Belum ada booking</span>';
+ const wc=!isT?'':wk.length?wk.map(x=>`<span class="chip">${x.jam} · ${x.status==='serving'?'sedang dicukur':'menunggu'}</span>`).join(''):'<span class="hint" style="margin:0">Tidak ada walk-in</span>';
+ return `<div class="note" style="margin:0 0 6px;background:var(--card);border-color:var(--line);color:var(--cream)"><b>Jadwal terisi, ${esc(cap(S.emp))}</b><div style="margin-top:8px;color:var(--mute);font-size:12.5px">Booking pada jam</div><div class="chips" style="margin:4px 0 8px">${bc}</div>${isT?`<div style="color:var(--mute);font-size:12.5px">Walk-in di toko (jam masuk)</div><div class="chips" style="margin:4px 0 0">${wc}</div><div class="hint" style="margin:6px 0 0">Walk-in dilayani bergantian, pilih jam booking yang tidak berdekatan.</div>`:''}</div>`}
 function paintSlots(){const el=$('slots');if(!el)return;
  if(!S.date){el.innerHTML='<p class="hint">Belum ada tanggal yang tersedia. Coba lagi nanti atau hubungi barber.</p>';return}
  const all=slotsFor(S.outlet,S.date);
  if(!all.length){el.innerHTML='<p class="hint">Tidak ada jam tersedia di tanggal ini.</p>';return}
  const g=[['Pagi',0,720],['Siang',720,900],['Sore',900,1080],['Malam',1080,1441]];
- el.innerHTML=`<p class="hint">${esc(cap(S.emp))}, ${longDate(S.date)}. Jam yang dicoret sudah terisi.${S.date===today()&&qOf(S.emp)?` Antrian hari ini: ${qOf(S.emp)} orang.`:''}</p>`+g.map(([n,a,b])=>{const xs=all.filter(t=>mins(t)>=a&&mins(t)<b);
+ el.innerHTML=jadwalBox()+`<p class="hint">${esc(cap(S.emp))}, ${longDate(S.date)}. Jam yang dicoret sudah terisi.${S.date===today()&&qOf(S.emp)?` Antrian hari ini: ${qOf(S.emp)} orang.`:''}</p>`+g.map(([n,a,b])=>{const xs=all.filter(t=>mins(t)>=a&&mins(t)<b);
   return xs.length?`<h3>${n}</h3><div class="grid">${xs.map(t=>{const off=S.taken.includes(t);return `<button class="slot ${off?'off':''} ${S.time===t?'sel':''}" ${off?'disabled':''} data-a="time" data-v="${t}">${t}</button>`}).join('')}</div>`:''}).join('')}
 
 /* ---------- sheet lokasi + jam buka ---------- */
