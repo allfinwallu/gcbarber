@@ -1,0 +1,24 @@
+<!doctype html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QR Booking GC Barber</title>
+<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--ink:#16110e;--brass:#c9a24b;--cream:#f4ead6;--red:#b23a34;--blue:#2f5d9a;--line:#3a2e22}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--cream);font-family:'DM Sans',system-ui,sans-serif;text-align:center;padding:24px 16px}
+label{display:block;color:#a89a85;font-size:14px;margin-bottom:6px}
+input{width:100%;max-width:420px;padding:12px;border-radius:10px;border:1.5px solid var(--line);background:#211a14;color:var(--cream);font-size:15px}
+.poster{background:var(--cream);color:var(--ink);max-width:360px;margin:20px auto;border-radius:20px;overflow:hidden;box-shadow:0 10px 30px #0008}
+.pole{height:16px;background:repeating-linear-gradient(-45deg,var(--red) 0 14px,#fff 14px 28px,var(--blue) 28px 42px)}
+.in{padding:26px 22px 24px}
+h1{margin:0;font-family:'Alfa Slab One','Rockwell',Georgia,serif;font-weight:400;font-size:32px;letter-spacing:.5px}
+.in p{margin:6px 0 18px;color:#5a4b3a}
+#qr{display:inline-block;padding:12px;background:#fff;border:3px solid var(--ink);border-radius:14px}
+.how{margin:16px 0 0;font-size:14px;font-weight:700;color:var(--ink)}
+button{padding:13px 26px;border:0;border-radius:12px;background:var(--brass);color:var(--ink);font-weight:700;font-size:15px;cursor:pointer;margin-top:6px}
+@media print{body{background:#fff;padding:0}.no{display:none}.poster{box-shadow:none;margin:0 auto}}
+</style></head><body>
+<div class="no"><label for="u">Alamat halaman booking (otomatis, bisa diganti)</label><input id="u"></div>
+<div class="poster"><div class="pole"></div><div class="in"><h1>GC BARBER</h1><p>Booking online, tanpa antre</p><div id="qr"></div><p class="how">Scan, pilih layanan, kapster, dan jam</p></div><div class="pole"></div></div>
+<button class="no" onclick="print()">Cetak atau simpan PDF</button>
+<script>const u=document.getElementById('u');u.value=location.origin+'/booking.html';let q;
+function d(){document.getElementById('qr').innerHTML='';q=new QRCode(document.getElementById('qr'),{text:u.value,width:240,height:240,correctLevel:QRCode.CorrectLevel.M})}u.oninput=d;d()</script></body></html>

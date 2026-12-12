@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Booking GC Barber</title><meta name="theme-color" content="#16110e">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+:root{--ink:#16110e;--card:#211a14;--card2:#2a2119;--line:#3a2e22;--brass:#c9a24b;--cream:#f4ead6;--mute:#a89a85;--red:#b23a34;--blue:#2f5d9a;--ok:#78c47c;--bad:#e8685f;--slab:'Alfa Slab One','Rockwell','Georgia',serif;--sans:'DM Sans',system-ui,-apple-system,'Segoe UI',sans-serif}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ink);color:var(--cream);font-family:var(--sans);font-size:15px;line-height:1.5}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+main{max-width:540px;margin:0 auto;padding:14px 16px 190px}
+
+/* hero */
+.hero{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;margin-bottom:18px}
+.pole{height:10px;background:repeating-linear-gradient(-45deg,var(--red) 0 10px,var(--cream) 10px 20px,var(--blue) 20px 30px)}
+.hb{display:flex;gap:14px;align-items:center;padding:16px 16px 6px}
+.logo{flex:none;width:52px;height:52px;border-radius:50%;background:var(--brass);color:var(--ink);display:grid;place-items:center;font-family:var(--slab);font-size:21px;letter-spacing:.5px}
+h1{margin:0;font-family:var(--slab);font-weight:400;font-size:26px;line-height:1.1;letter-spacing:.3px}
+.addr{margin:3px 0 0;color:var(--mute);font-size:13.5px}
+.hrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 16px 16px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:500;padding:5px 11px;border-radius:99px;background:#2d241b}
+.pill:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mute)}
+.pill.on:before{background:var(--ok)}.pill.on{color:var(--ok)}
+.pill.off:before{background:var(--bad)}.pill.off{color:var(--bad)}
+.pill.wait:before{background:var(--brass)}.pill.wait{color:var(--brass)}
+.lnk{background:none;border:0;color:var(--brass);font-weight:700;padding:6px 2px;text-decoration:underline;text-underline-offset:3px}
+
+/* foto */
+.cover{position:relative;height:150px;background-size:cover;background-position:center;border:0;width:100%;display:block;padding:0}
+.cover:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 40%,var(--card))}
+.cover span{position:absolute;right:10px;bottom:10px;z-index:1;font-size:12.5px;background:#000a;border-radius:99px;padding:3px 10px}
+.gal{display:flex;gap:8px;overflow-x:auto;margin:12px 0;-webkit-overflow-scrolling:touch}
+.gal button{flex:none;width:140px;height:100px;border:0;padding:0;border-radius:12px;background-size:cover;background-position:center}
+.lb{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;z-index:60;padding:16px}
+.lb.open{display:flex}.lb img{max-width:100%;max-height:100%;border-radius:10px}
+/* jam + antrian */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 16px 16px}
+.tile{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:10px 12px;min-width:0}
+.tile span{display:block;font-size:12.5px;color:var(--mute)}
+.tile b{display:block;font-family:var(--slab);font-weight:400;font-size:26px;line-height:1.2;color:var(--brass)}
+.tile b small{font-family:var(--sans);font-size:13px;color:var(--cream);font-weight:500}
+.tile>small{display:block;font-size:12.5px;color:var(--mute);margin-top:1px;overflow-wrap:anywhere}
+/* progress */
+.prog{margin:2px 2px 18px}
+.prog .t{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.prog .t b{font-family:var(--slab);font-weight:400;font-size:19px}
+.prog .t span{color:var(--mute);font-size:13px}
+.bar{height:10px;border-radius:99px;background:var(--card2);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:repeating-linear-gradient(-45deg,var(--red) 0 8px,var(--cream) 8px 16px,var(--blue) 16px 24px);transition:width .35s ease}
+
+/* choice cards */
+.item{width:100%;text-align:left;display:flex;align-items:center;gap:13px;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:14px;margin-bottom:9px}
+.item .radio{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--mute)}
+.item.sel{border-color:var(--brass);background:#2b2216}
+.item.sel .radio{border-color:var(--brass);background:radial-gradient(var(--brass) 0 45%,transparent 50%)}
+.item .grow{flex:1;min-width:0}.item b{display:block;font-weight:700}
+.item small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
+.item .price{flex:none;color:var(--brass);font-weight:700;font-size:15px}
+.st.on{color:var(--ok)}.st.off{color:var(--bad)}.st.wait{color:var(--brass)}
+.avatar{flex:none;width:40px;height:40px;border-radius:50%;background:var(--card2);border:1px solid var(--line);display:grid;place-items:center;font-family:var(--slab);color:var(--brass)}
+
+/* dates + slots */
+.dates{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;margin:0 -16px;padding-left:16px;padding-right:16px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.d{flex:none;width:62px;padding:9px 0;text-align:center;border-radius:13px;background:var(--card);border:1.5px solid var(--line);scroll-snap-align:start}
+.d span{display:block;font-size:12px;color:var(--mute)}.d b{display:block;font-size:21px;line-height:1.2}.d small{display:block;font-size:11px;color:var(--mute)}
+.d.sel{background:var(--brass);border-color:var(--brass);color:var(--ink)}.d.sel span,.d.sel small{color:#4a3a14}
+.d.off{opacity:.38}
+h3{font-size:14px;margin:16px 0 8px;color:var(--mute);font-weight:500}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.slot{padding:11px 0;text-align:center;border-radius:11px;background:var(--card);border:1.5px solid var(--line);font-weight:500}
+.slot.sel{background:var(--brass);border-color:var(--brass);color:var(--ink);font-weight:700}
+.slot.off{opacity:.3;text-decoration:line-through;cursor:not-allowed}
+.hint{color:var(--mute);font-size:13.5px;margin:6px 2px}
+
+/* confirm */
+.sum{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 16px;margin-bottom:16px}
+.sum div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px dashed var(--line)}
+.sum div:last-child{border:0}.sum dt{color:var(--mute)}.sum dd{margin:0;text-align:right;font-weight:500}
+.sum .tot dd{color:var(--brass);font-weight:700;font-size:17px}
+label{display:block;font-size:13.5px;color:var(--mute);margin:0 2px 5px}
+input{width:100%;padding:14px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-size:16px;margin-bottom:12px}
+input:focus{border-color:var(--brass);outline:none}
+.note{background:#241c12;border:1px solid #4a3a1c;border-radius:12px;padding:11px 13px;font-size:13.5px;color:#e6d3a3;margin-top:4px}
+
+/* footer */
+.foot{position:fixed;left:0;right:0;bottom:0;background:rgba(22,17,14,.96);border-top:1px solid var(--line);padding:10px 16px calc(12px + env(safe-area-inset-bottom));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.foot>div{max-width:540px;margin:auto}
+.chips{display:flex;gap:6px;flex-wrap:wrap;min-height:26px;margin-bottom:8px}
+.chip{font-size:12.5px;background:var(--card2);border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--cream)}
+.chip.p{color:var(--brass);font-weight:700}
+.btns{display:flex;gap:8px}
+.btn,.nx{flex:1;padding:14px;border:0;border-radius:13px;font-weight:700;font-size:15.5px;background:var(--brass);color:var(--ink);text-align:center;text-decoration:none;display:block}
+.btn.g,.bk{background:var(--card2);color:var(--cream);border:1px solid var(--line)}
+.bk{flex:.45;padding:14px;border-radius:13px;font-weight:700}
+.nx:disabled{opacity:.5}
+.err{color:var(--bad);font-size:13.5px;min-height:20px;margin:0 2px 6px}
+
+/* map */
+.map{height:230px;border-radius:14px;border:1px solid var(--line);margin-bottom:12px;overflow:hidden;background:var(--card)}
+.map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.88) saturate(.6)}
+.pin{width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--brass);border:3px solid var(--ink);display:grid;place-items:center;box-shadow:0 2px 8px #0008}
+.pin span{transform:rotate(45deg);font-size:15px;color:var(--ink)}
+.leaflet-popup-content-wrapper{background:var(--card);color:var(--cream)}.leaflet-popup-tip{background:var(--card)}
+
+/* sheet */
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:50}
+.sheet.open{display:flex}
+.sh{position:relative;width:100%;max-width:540px;max-height:92vh;overflow:auto;background:var(--ink);border:1px solid var(--line);border-radius:20px 20px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom))}
+.sh h2{margin:0 36px 2px 0;font-family:var(--slab);font-weight:400;font-size:23px}
+.x{position:absolute;right:12px;top:12px;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:15px}
+.acts{display:flex;gap:8px;margin-bottom:6px}
+.hrs{width:100%;border-collapse:collapse}.hrs td{padding:9px 2px;border-bottom:1px dashed var(--line)}
+.hrs td:last-child{text-align:right}.hrs tr.now td{color:var(--brass);font-weight:700}.hrs .cl{color:var(--bad)}
+
+/* ticket */
+.ok{text-align:center;padding-top:4px}
+.ticket{position:relative;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 18px;margin-bottom:14px;text-align:left}
+.ticket .top{position:relative;text-align:center;padding-bottom:26px;border-bottom:2px dashed var(--line);margin-bottom:6px}
+.ticket .top:before,.ticket .top:after{content:"";position:absolute;bottom:-13px;width:22px;height:22px;border-radius:50%;background:var(--ink);border:1px solid var(--line)}
+.ticket .top:before{left:-30px}.ticket .top:after{right:-30px}
+.tick{width:46px;height:46px;border-radius:50%;background:var(--ok);color:var(--ink);display:grid;place-items:center;font-size:24px;font-weight:700;margin:0 auto 10px}
+.code{font-family:var(--slab);font-size:30px;color:var(--brass);letter-spacing:1px;line-height:1.1}
+.ticket .top p{margin:6px 0 0;color:var(--mute);font-size:13.5px}
+.ticket .sum{border:0;padding:0;margin:0;background:none}
+.stack{display:grid;gap:8px}
+.stack .btn{flex:none}
+/* kirim ke kapster */
+.snd{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 32%,#33260f 0,#16110e 68%)}
+.snd.open{display:flex;animation:fi .25s ease both}
+@keyframes fi{from{opacity:0}to{opacity:1}}
+.snd-in{text-align:center;max-width:340px;width:100%}
+.route{display:flex;align-items:center;justify-content:center;margin-bottom:28px}
+.node{position:relative;flex:none;width:68px;height:68px;border-radius:50%;display:grid;place-items:center;font-family:var(--slab);font-size:27px;background:var(--card);border:2px solid var(--line);color:var(--brass)}
+.node.k{border-color:var(--brass);background:#2b2216}
+.node.k:before{content:"";position:absolute;inset:-9px;border-radius:50%;border:2px solid var(--brass);opacity:0;animation:ping 1.6s ease-out infinite}
+@keyframes ping{0%{transform:scale(.8);opacity:.7}100%{transform:scale(1.25);opacity:0}}
+.wab{position:absolute;right:-6px;bottom:-4px;width:28px;height:28px;border-radius:50%;background:#25d366;display:grid;place-items:center;border:3px solid var(--ink)}
+.wab svg{width:15px;height:15px;fill:#fff}
+.trail{position:relative;width:92px;height:4px;margin:0 8px;background:repeating-linear-gradient(90deg,var(--line) 0 6px,transparent 6px 12px)}
+.trail i{position:absolute;top:-4px;left:-6px;width:12px;height:12px;border-radius:50%;background:var(--brass);box-shadow:0 0 12px var(--brass);opacity:0;animation:fly 1.3s ease-in-out infinite}
+.trail i:nth-child(2){animation-delay:.43s}.trail i:nth-child(3){animation-delay:.86s}
+@keyframes fly{0%{left:-6px;opacity:0}20%{opacity:1}80%{opacity:1}100%{left:86px;opacity:0}}
+.snd.fin .trail i{animation:none;opacity:0}
+.snd.fin .trail{background:var(--ok)}
+.snd.fin .node.k{border-color:var(--ok)}.snd.fin .node.k:before{border-color:var(--ok)}
+.snd h2{margin:0;font-family:var(--slab);font-weight:400;font-size:25px;line-height:1.2}
+.snd p{margin:8px 0 0;color:var(--mute);font-size:14.5px}
+.lbar{height:8px;width:170px;margin:22px auto 0;border-radius:99px;background:repeating-linear-gradient(-45deg,var(--red) 0 10px,var(--cream) 10px 20px,var(--blue) 20px 30px);background-size:42.43px 42.43px;animation:slide .7s linear infinite}
+@keyframes slide{to{background-position:42.43px 0}}
+.snd.fin .lbar{animation:none;background:var(--ok)}
+
+/* tiket + serah-terima ke kapster */
+.ticket{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.tick{position:relative}
+.tick svg{width:26px;height:26px;stroke:var(--ink);stroke-width:3.2;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:26;stroke-dashoffset:26;animation:draw .5s .35s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.hand{position:relative;display:flex;align-items:center;gap:14px;text-align:left;padding:14px;margin-bottom:12px;border-radius:18px;background:linear-gradient(135deg,#33260f,#211a14);border:1.5px solid var(--brass);overflow:hidden;animation:rise .5s .15s cubic-bezier(.2,.8,.2,1) both}
+.hand:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(201,162,75,.18) 50%,transparent 65%);transform:translateX(-100%);animation:shine 2.6s 1s ease-in-out 2}
+@keyframes shine{to{transform:translateX(100%)}}
+.hand .node{width:56px;height:56px;font-size:22px}
+.hand .node.k:before{animation-iteration-count:3}
+.hand .wab{width:24px;height:24px}.hand .wab svg{width:13px;height:13px}
+.hand .hg{min-width:0}
+.hand small{display:block;font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.8px}
+.hand b{display:block;font-family:var(--slab);font-weight:400;font-size:21px;line-height:1.2}
+.qp{display:inline-block;margin-top:4px;font-size:12.5px;background:#000a;border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--cream)}
+.steps{list-style:none;margin:0 0 14px;padding:0;text-align:left;animation:rise .5s .3s cubic-bezier(.2,.8,.2,1) both}
+.steps li{position:relative;display:flex;gap:12px;padding:0 0 14px}
+.steps li:not(:last-child):before{content:"";position:absolute;left:13px;top:28px;bottom:2px;width:2px;background:var(--line)}
+.steps li i{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:700;background:var(--card2);border:1.5px solid var(--line);color:var(--mute)}
+.steps li.dn i{background:var(--ok);border-color:var(--ok);color:var(--ink)}
+.steps li.now i{background:#25d366;border-color:#25d366;color:#06240f;animation:glow 1.6s infinite}
+@keyframes glow{0%{box-shadow:0 0 0 0 rgba(37,211,102,.55)}100%{box-shadow:0 0 0 10px rgba(37,211,102,0)}}
+.steps b{display:block;font-size:14.5px;font-weight:700;line-height:1.3;padding-top:3px}
+.steps small{display:block;color:var(--mute);font-size:13px}
+.steps li.now b{color:#6ee79a}
+.wabtn{display:flex;align-items:center;justify-content:center;gap:10px;padding:16px;border-radius:15px;background:#25d366;color:#06240f;font-weight:700;font-size:16.5px;text-decoration:none;box-shadow:0 6px 22px rgba(37,211,102,.28);animation:rise .5s .4s cubic-bezier(.2,.8,.2,1) both,wapulse 2s 1.2s infinite}
+.wabtn svg{width:24px;height:24px;fill:#06240f;flex:none}
+.wabtn.sent{background:var(--card2);color:var(--cream);border:1px solid var(--line);box-shadow:none;animation:none}
+.wabtn.sent svg{fill:#25d366}
+@keyframes wapulse{0%,100%{box-shadow:0 6px 22px rgba(37,211,102,.28)}50%{box-shadow:0 6px 30px rgba(37,211,102,.6)}}
+.seg{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:12px}
+.seg button{flex:1;border:0;background:none;border-radius:10px;padding:10px 6px;font-weight:700;color:var(--mute);display:flex;align-items:center;justify-content:center;gap:7px}
+.seg button.on{background:var(--brass);color:var(--ink)}
+.seg em{font-style:normal;font-size:12px;min-width:20px;height:20px;border-radius:99px;display:inline-grid;place-items:center;background:var(--red);color:#fff;padding:0 6px}
+.mb{background:var(--card);border:1px solid var(--line);border-radius:18px;margin-bottom:12px;overflow:hidden;animation:rise .4s cubic-bezier(.2,.8,.2,1) both}
+.mb .pole{height:6px}.mb.old{opacity:.8}
+.mbi{padding:14px 16px 16px}
+.mbt{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.mbt .code{font-size:20px}
+.bdg{font-size:12.5px;font-weight:700;border-radius:99px;padding:3px 11px;background:#2d241b;color:var(--mute);white-space:nowrap}
+.bdg.a{background:#1f3322;color:var(--ok)}.bdg.c{background:#3a201e;color:var(--bad)}
+.mbw{display:flex;gap:14px;align-items:center;margin:14px 0}
+.mbw .dt{flex:none;width:64px;text-align:center;border-radius:14px;background:var(--brass);color:var(--ink);padding:7px 0}
+.mb.old .dt{background:var(--card2);color:var(--mute);border:1px solid var(--line)}
+.dt span{display:block;font-size:11.5px;font-weight:700;letter-spacing:.7px;text-transform:uppercase}
+.dt b{display:block;font-family:var(--slab);font-weight:400;font-size:26px;line-height:1.1}
+.mbw .tx{min-width:0}.mbw .tx b{display:block;font-size:17px;line-height:1.3}
+.mbw .tx small{display:block;color:var(--mute);font-size:13.5px}
+.mbw .tx .qq{color:var(--brass);font-weight:500}
+.mba{display:flex;gap:8px;flex-wrap:wrap}
+.mba .btn{flex:1 1 140px;padding:12px;font-size:14.5px;display:flex;align-items:center;justify-content:center;gap:8px}
+.mba .btn svg{width:18px;height:18px;fill:currentColor;flex:none}
+.btn.wa{background:#25d366;color:#06240f}
+.btn.dg{background:#3a201e;color:var(--bad);border:1px solid #5a2a26}
+.rs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.rs button{padding:9px 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-size:14px}
+.rs button.on{background:var(--brass);border-color:var(--brass);color:var(--ink);font-weight:700}
+.empty{text-align:center;padding:34px 18px;background:var(--card);border:1px dashed var(--line);border-radius:18px}
+.empty b{display:block;font-family:var(--slab);font-weight:400;font-size:21px;margin-bottom:6px}
+.empty p{margin:0 0 16px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.tick svg{stroke-dashoffset:0}.node.k:before{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<main>
+  <nav class="seg" id="seg" aria-label="Menu"></nav>
+  <section class="hero" id="hero"></section>
+  <div class="prog" id="prog"></div>
+  <div id="v"><p class="hint">Memuat data...</p></div>
+</main>
+<div class="foot" id="foot"><div>
+  <div class="err" id="err" role="alert"></div>
+  <div class="chips" id="chips"></div>
+  <div class="btns"><button class="bk" id="bk">Kembali</button><button class="nx" id="nx">Lanjut</button></div>
+</div></div>
+<div class="snd" id="snd" role="status" aria-live="polite"><div class="snd-in"><div class="route"><div class="node" id="sn1">G</div><div class="trail"><i></i><i></i><i></i></div><div class="node k" id="sn2">K<span class="wab" id="swb"></span></div></div><h2 id="sndt"></h2><p id="sndp"></p><div class="lbar"></div></div></div>
+<div class="lb" id="lb" data-a="lbx"><img id="lbi" alt="Foto barber"></div>
+<div class="sheet" id="sheet" data-a="close"><div class="sh" id="sh"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// Database SAMA dengan aplikasi kasir (kunci anon memang publik; keamanan diatur RLS dan fungsi di server)
+const sb=supabase.createClient('https://vezwrqepspisxeinyffi.supabase.co','sb_publishable_A52DUTcMdtX5wYJkBk3j1A_mCroxKK8');
+const S={view:'flow',my:[],queue:null,qFor:null,outlets:[],services:[],emps:[],outlet:null,service:null,emp:null,date:'',time:'',name:'',phone:'',taken:[],wa:'',i:0,done:null};
+const DAYS=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'],DS=['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
+const MON=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'],MS=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rp=n=>'Rp'+Number(n).toLocaleString('id-ID');
+const cap=s=>String(s).replace(/\b\w/g,c=>c.toUpperCase());
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ymd(new Date());
+const parseD=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const mins=t=>{const[h,m]=String(t).split(':').map(Number);return h*60+m};
+const hm=m=>pad(m/60|0)+':'+pad(m%60);
+const longDate=s=>{const d=parseD(s);return DAYS[d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear()};
+const dirUrl=o=>/^https?:\/\//i.test(o.maps_url||'')?o.maps_url:`https://www.google.com/maps/search/?api=1&query=${o.lat},${o.lng}`;
+const err=m=>{$('err').textContent=m};
+const intl=v=>{const n=String(v||'').replace(/\D/g,'');return n.startsWith('0')?'62'+n.slice(1):n.startsWith('8')?'62'+n:n};
+const qOf=name=>Array.isArray(S.queue)?(S.queue.find(x=>x.employee===name)||{total:0}).total:null;
+const qTxt=name=>{const n=qOf(name);return n==null?(S.queue==='na'?'Antrian belum tersedia':'Memuat antrian...'):n?`Antrian hari ini: ${n} orang`:'Belum ada antrian hari ini'};
+const WA_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.3-.15-1.263-.465-2.403-1.485-.888-.795-1.484-1.77-1.66-2.07-.174-.3-.019-.465.13-.615.136-.135.301-.345.451-.52.146-.181.194-.301.297-.497.1-.21.05-.375-.025-.525-.075-.15-.67-1.62-.915-2.22-.24-.58-.487-.5-.67-.51-.172-.008-.371-.01-.57-.01-.2 0-.523.074-.797.359-.273.3-1.045 1.02-1.045 2.475s1.07 2.865 1.219 3.075c.149.195 2.105 3.195 5.1 4.485.714.3 1.27.48 1.704.629.714.227 1.365.195 1.88.121.574-.091 1.767-.721 2.016-1.426.255-.705.255-1.29.18-1.425-.074-.135-.27-.21-.57-.345m-5.446 7.443h-.016c-1.77 0-3.524-.48-5.055-1.38l-.36-.214-3.75.975 1.005-3.645-.239-.375c-.99-1.576-1.516-3.391-1.516-5.26 0-5.445 4.455-9.885 9.942-9.885 2.654 0 5.145 1.035 7.021 2.91 1.875 1.859 2.909 4.35 2.909 6.99-.004 5.444-4.46 9.885-9.935 9.885M20.52 3.449C18.24 1.245 15.24 0 12.045 0 5.463 0 .104 5.334.101 11.893c0 2.096.549 4.14 1.595 5.945L0 24l6.335-1.652c1.746.943 3.71 1.444 5.71 1.447h.006c6.585 0 11.946-5.336 11.949-11.896 0-3.176-1.24-6.165-3.495-8.411"/></svg>';
+function sendUI(mode,c){const el=$('snd');
+ if(!mode){el.classList.remove('open','fin');return}
+ c=c||{};const k=c.k||cap(S.emp||'Kapster'),wa=c.wa!==undefined?c.wa:!!waTarget(),can=!!c.cancel;
+ $('sn1').textContent=(c.name||S.name||'G').charAt(0).toUpperCase();
+ $('sn2').firstChild.textContent=k.charAt(0).toUpperCase();$('swb').innerHTML=wa?WA_SVG:'';$('swb').style.display=wa?'':'none';
+ el.classList.add('open');el.classList.toggle('fin',mode==='fin');
+ $('sndt').textContent=can?(mode==='fin'?'Booking dibatalkan':'Membatalkan booking...'):mode==='fin'?(wa?'Booking terkirim ke '+k:'Booking tersimpan'):(wa?'Mengirim ke '+k+'...':'Menyimpan booking...');
+ $('sndp').textContent=mode==='fin'?(can?(wa?'Membuka WhatsApp '+k+' untuk mengabari. Tinggal tekan kirim.':'Jam kamu sudah dikosongkan.'):(wa?'Membuka WhatsApp '+k+'. Tinggal tekan kirim.':'Sampai ketemu di barber!')):'Jangan tutup halaman ini sebentar ya.'}
+const waTarget=()=>{const k=S.emps.find(e=>e.name===S.emp);return intl(k&&k.wa)||S.wa};
+function waUrl(){const o=S.outlet,d=S.done,to=waTarget();if(!to||!d)return'';
+ const msg=`Halo ${cap(S.emp)}, saya mau booking di ${o.name}.\nNo. booking: ${d.ref}\nLayanan: ${S.service.name}\nJadwal: ${longDate(S.date)} pukul ${S.time}\nAtas nama: ${S.name}\nNo. WA: ${S.phone}`;
+ return`https://wa.me/${to}?text=${encodeURIComponent(msg)}`}
+const phs=o=>(o&&o.photos||[]).filter(u=>/^(https:\/\/|data:image\/)/i.test(u));
+const bg=u=>`background-image:url('${String(u).replace(/['"\\()\s]/g,c=>encodeURIComponent(c))}')`;
+
+/* ---------- jadwal (diatur owner) ---------- */
+function dayCfg(o,ds){
+ if(!o)return{closed:true,why:'Tutup'};
+ if((o.closed_dates||[]).includes(ds))return{closed:true,why:'Libur'};
+ const c=(o.schedule&&o.schedule[parseD(ds).getDay()])||{open:o.open_time,close:o.close_time,closed:false};
+ return c.closed?{closed:true,why:'Tutup'}:{closed:false,open:c.open,close:c.close}}
+function slotsFor(o,ds){
+ const c=dayCfg(o,ds);if(c.closed)return[];
+ const st=o.slot_minutes||30,op=mins(c.open),cl=mins(c.close),r=[];
+ let min=-1;if(ds===today()){const n=new Date();min=n.getHours()*60+n.getMinutes()+15}
+ for(let t=op;t+st<=cl;t+=st)if(t>min)r.push(hm(t));
+ return r}
+function dateList(o){const n=Math.min(o.max_days||30,60),r=[],b=new Date();
+ for(let i=0;i<n;i++){const d=new Date(b.getFullYear(),b.getMonth(),b.getDate()+i),ds=ymd(d),c=dayCfg(o,ds);
+  const off=c.closed||!slotsFor(o,ds).length;r.push({ds,d,off,why:c.closed?c.why:'Habis',i})}
+ return r}
+function statusOf(o){const c=dayCfg(o,today());
+ if(c.closed)return{cls:'off',t:c.why==='Libur'?'Libur hari ini':'Tutup hari ini'};
+ const n=new Date(),m=n.getHours()*60+n.getMinutes();
+ if(m<mins(c.open))return{cls:'wait',t:'Buka pukul '+c.open};
+ if(m>=mins(c.close))return{cls:'off',t:'Sudah tutup'};
+ return{cls:'on',t:'Buka sekarang, tutup '+c.close}}
+
+/* ---------- peta ---------- */
+let maps={};
+const pin=()=>L.divIcon({className:'',html:'<div class="pin"><span>✂</span></div>',iconSize:[34,34],iconAnchor:[17,34],popupAnchor:[0,-30]});
+function mkMap(id,list,onPick){
+ const el=$(id);if(!el)return;
+ if(!window.L){el.innerHTML='<p class="hint" style="padding:14px">Peta tidak bisa dimuat. Gunakan tombol Petunjuk arah.</p>';return}
+ if(maps[id]){maps[id].remove();delete maps[id]}
+ const m=L.map(el,{scrollWheelZoom:false}).setView([list[0].lat,list[0].lng],16);maps[id]=m;
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+ list.forEach(o=>{const k=L.marker([o.lat,o.lng],{icon:pin()}).addTo(m).bindPopup(`<b>${esc(o.name)}</b><br>${esc(o.address||'')}`);if(onPick)k.on('click',()=>onPick(o))});
+ if(list.length>1)m.fitBounds(list.map(o=>[o.lat,o.lng]),{padding:[40,40],maxZoom:16});
+ setTimeout(()=>m.invalidateSize(),120)}
+
+/* ---------- tampilan ---------- */
+const flow=()=>S.outlets.length>1?['loc','svc','emp','time','ok']:['svc','emp','time','ok'];
+const TITLE={loc:'Pilih lokasi',svc:'Pilih layanan',emp:'Pilih kapster',time:'Pilih tanggal dan jam',ok:'Data dan konfirmasi'};
+function hero(){const o=S.outlet||(S.outlets.length===1?S.outlets[0]:null),st=o&&statusOf(o);
+ const ph=phs(o);
+ $('hero').innerHTML=`<div class="pole"></div>${ph.length?`<button class="cover" style="${bg(ph[0])}" data-a="photo" data-v="0" aria-label="Lihat foto barber">${ph.length>1?`<span>${ph.length} foto</span>`:''}</button>`:''}<div class="hb"><div class="logo">GC</div><div><h1>${esc(o?o.name:'GC Barber')}</h1><p class="addr">${o?esc(o.address||'Alamat belum diisi'):'Booking online tanpa antre'}</p></div></div>`+
+ (o?`<div class="hrow"><span class="pill ${st.cls}">${st.t}</span><button class="lnk" data-a="sheet">Lokasi dan jam buka</button></div>
+ <div class="tiles"><div class="tile"><span>Jam sekarang</span><b id="clk">--:--</b><small id="cdt"></small></div><div class="tile"><span>Antrian hari ini</span><b id="qn">-</b><small id="qd">Memuat...</small></div></div>`:'<div style="height:12px"></div>');
+ tick();paintQueue();if(o&&S.qFor!==o.id)loadQueue(o)}
+function tick(){const c=$('clk');if(!c)return;const n=new Date();c.textContent=pad(n.getHours())+':'+pad(n.getMinutes());$('cdt').textContent=DAYS[n.getDay()]+', '+n.getDate()+' '+MS[n.getMonth()]}
+async function loadQueue(o){S.qFor=o.id;const{data,error}=await sb.rpc('queue_info',{p_outlet:o.id});
+ S.queue=error?'na':(data||[]).map(x=>({employee:x.employee,total:Number(x.total)}));paintQueue()}
+function paintBits(){document.querySelectorAll('[data-q]').forEach(el=>{el.textContent=qTxt(el.dataset.q)});
+ document.querySelectorAll('[data-qn]').forEach(el=>{const n=qOf(el.dataset.qn);el.textContent=n==null?'...':n+' orang hari ini'})}
+function paintQueue(){paintBits();const n=$('qn'),d=$('qd');if(!n)return;const q=S.queue;
+ if(q==null){n.textContent='-';d.textContent='Memuat...';return}
+ if(q==='na'){n.textContent='-';d.textContent='Belum tersedia';return}
+ const t=q.reduce((a,x)=>a+x.total,0);n.innerHTML=`${t} <small>orang</small>`;
+ d.textContent=t?q.map(x=>cap(x.employee)+' '+x.total).join(', '):'Belum ada antrian, jam masih lega'}
+function vLoc(){return `<div id="map" class="map"></div>`+S.outlets.map(o=>{const st=statusOf(o);
+ return `<button class="item ${S.outlet&&S.outlet.id==o.id?'sel':''}" data-a="outlet" data-v="${o.id}"><span class="radio"></span><span class="grow"><b>${esc(o.name)}</b><small>${esc(o.address||'')}</small><small class="st ${st.cls}">${st.t}</small></span></button>`}).join('')}
+const vSvc=()=>S.services.length?S.services.map(x=>`<button class="item ${S.service&&S.service.id==x.id?'sel':''}" data-a="service" data-v="${x.id}"><span class="radio"></span><span class="grow"><b>${esc(x.name)}</b></span><span class="price">${rp(x.price)}</span></button>`).join(''):'<p class="hint">Layanan belum tersedia.</p>';
+const vEmp=()=>S.emps.length?S.emps.map(e=>`<button class="item ${S.emp==e.name?'sel':''}" data-a="emp" data-v="${esc(e.name)}"><span class="avatar">${esc(e.name.charAt(0).toUpperCase())}</span><span class="grow"><b>${esc(cap(e.name))}</b><small data-q="${esc(e.name)}">${esc(qTxt(e.name))}</small></span><span class="radio"></span></button>`).join(''):'<p class="hint">Kapster belum tersedia.</p>';
+const vTime=()=>`<div class="dates" id="dates">${dateList(S.outlet).map(x=>`<button class="d ${x.off?'off':''}" ${x.off?'disabled':''} data-a="date" data-v="${x.ds}"><span>${DS[x.d.getDay()]}</span><b>${x.d.getDate()}</b><small>${x.off?x.why:(x.i===0?'Hari ini':MS[x.d.getMonth()])}</small></button>`).join('')}</div><div id="slots"></div>`;
+function vOk(){const o=S.outlet;
+ return `<dl class="sum"><div><dt>Lokasi</dt><dd>${esc(o.name)}</dd></div><div><dt>Layanan</dt><dd>${esc(S.service.name)}</dd></div><div><dt>Kapster</dt><dd>${esc(cap(S.emp))}</dd></div><div><dt>Jadwal</dt><dd>${longDate(S.date)}<br>pukul ${S.time}</dd></div><div class="tot"><dt>Biaya</dt><dd>${rp(S.service.price)}</dd></div><div><dt>Pembayaran</dt><dd>Di tempat (tunai atau QRIS)</dd></div></dl>
+ <label for="nm">Nama</label><input id="nm" autocomplete="name" placeholder="Nama kamu" value="${esc(S.name)}">
+ <label for="hp">Nomor WhatsApp</label><input id="hp" type="tel" inputmode="tel" autocomplete="tel" placeholder="08xxxxxxxxxx" value="${esc(S.phone)}">
+ ${waTarget()?`<div class="note" style="margin-bottom:8px">Setelah konfirmasi, booking ini otomatis dikirim ke WhatsApp ${esc(cap(S.emp))}.</div>`:''}<div class="note">Datang 5 sampai 10 menit lebih awal. Kalau berhalangan, kabari lewat WhatsApp supaya jamnya bisa dipakai orang lain.</div>`}
+
+function render(){
+ hero();$('hero').style.display=S.view==='my'?'none':'';nav();saveState();if(S.view==='my')return renderMy();if(S.done)return renderDone();
+ const f=flow(),k=f[S.i];$('foot').style.display='';err('');
+ $('prog').innerHTML=`<div class="t"><b>${TITLE[k]}</b><span>Langkah ${S.i+1} dari ${f.length}</span></div><div class="bar"><i style="width:${(S.i+1)/f.length*100}%"></i></div>`;
+ $('v').innerHTML=({loc:vLoc,svc:vSvc,emp:vEmp,time:vTime,ok:vOk})[k]();
+ $('bk').style.display=S.i?'':'none';
+ $('nx').textContent=k==='ok'?'Konfirmasi booking':'Lanjut';$('nx').disabled=false;
+ const c=[];if(S.outlet&&S.outlets.length>1)c.push(`<span class="chip">${esc(S.outlet.name)}</span>`);
+ if(S.service)c.push(`<span class="chip">${esc(S.service.name)}</span><span class="chip p">${rp(S.service.price)}</span>`);
+ if(S.emp&&f.indexOf(k)>f.indexOf('emp'))c.push(`<span class="chip">${esc(cap(S.emp))}</span>`);
+ if(S.date&&S.time&&k==='ok')c.push(`<span class="chip">${S.date.slice(8)}/${S.date.slice(5,7)} ${S.time}</span>`);
+ $('chips').innerHTML=c.join('');
+ if(k==='loc')mkMap('map',S.outlets,o=>{S.outlet=o;S.date='';S.time='';render()});
+ if(k==='time')enterTime()}
+async function enterTime(){
+ const list=dateList(S.outlet),ok=list.filter(x=>!x.off);
+ if(!S.date||!ok.some(x=>x.ds===S.date)){S.date=ok.length?ok[0].ds:'';S.time=''}
+ markDates();paintSlots();
+ if(S.date){const my=S.date;await loadTaken();if(S.date===my)paintSlots()}}
+function markDates(){document.querySelectorAll('.d').forEach(b=>{const on=b.dataset.v===S.date;b.classList.toggle('sel',on);if(on)b.scrollIntoView({inline:'nearest',block:'nearest'})})}
+async function loadTaken(){S.taken=[];if(!S.emp||!S.date)return;const{data}=await sb.rpc('booked_slots',{p_date:S.date,p_employee:S.emp});S.taken=(data||[]).map(r=>r.slot)}
+function paintSlots(){const el=$('slots');if(!el)return;
+ if(!S.date){el.innerHTML='<p class="hint">Belum ada tanggal yang tersedia. Coba lagi nanti atau hubungi barber.</p>';return}
+ const all=slotsFor(S.outlet,S.date);
+ if(!all.length){el.innerHTML='<p class="hint">Tidak ada jam tersedia di tanggal ini.</p>';return}
+ const g=[['Pagi',0,720],['Siang',720,900],['Sore',900,1080],['Malam',1080,1441]];
+ el.innerHTML=`<p class="hint">${esc(cap(S.emp))}, ${longDate(S.date)}. Jam yang dicoret sudah terisi.${S.date===today()&&qOf(S.emp)?` Antrian hari ini: ${qOf(S.emp)} orang.`:''}</p>`+g.map(([n,a,b])=>{const xs=all.filter(t=>mins(t)>=a&&mins(t)<b);
+  return xs.length?`<h3>${n}</h3><div class="grid">${xs.map(t=>{const off=S.taken.includes(t);return `<button class="slot ${off?'off':''} ${S.time===t?'sel':''}" ${off?'disabled':''} data-a="time" data-v="${t}">${t}</button>`}).join('')}</div>`:''}).join('')}
+
+/* ---------- sheet lokasi + jam buka ---------- */
+function openSheet(){const o=S.outlet||S.outlets[0];if(!o)return;
+ const td=new Date().getDay(),rows=[1,2,3,4,5,6,0].map(d=>{const c=(o.schedule&&o.schedule[d])||{open:o.open_time,close:o.close_time,closed:false};
+  return `<tr class="${d===td?'now':''}"><td>${DAYS[d]}</td><td class="${c.closed?'cl':''}">${c.closed?'Tutup':c.open+' – '+c.close}</td></tr>`}).join('');
+ const libur=(o.closed_dates||[]).filter(x=>x>=today()).sort().map(longDate);
+ $('sh').innerHTML=`<button class="x" data-a="close" aria-label="Tutup">✕</button><h2>${esc(o.name)}</h2><p class="addr">${esc(o.address||'Alamat belum diisi')}</p>${phs(o).length?`<div class="gal">${phs(o).map((u,i)=>`<button style="${bg(u)}" data-a="photo" data-v="${i}" aria-label="Foto ${i+1}"></button>`).join('')}</div>`:''}<div id="smap" class="map" style="margin-top:12px"></div>
+ <div class="acts"><a class="btn" target="_blank" rel="noopener" href="${esc(dirUrl(o))}">Petunjuk arah</a><button class="btn g" data-a="copy">Salin alamat</button></div>
+ <h3>Jam buka</h3><table class="hrs">${rows}</table>${libur.length?`<h3>Libur khusus</h3><p class="hint" style="margin-top:0">${libur.map(esc).join('<br>')}</p>`:''}`;
+ $('sheet').classList.add('open');setTimeout(()=>mkMap('smap',[o]),60)}
+
+/* ---------- kirim booking ---------- */
+async function submit(){
+ S.name=$('nm').value.trim();S.phone=$('hp').value.replace(/[^\d+]/g,'');
+ if(S.name.length<2)return err('Isi nama minimal 2 huruf');
+ if(S.phone.replace(/\D/g,'').length<8)return err('Isi nomor WhatsApp dengan benar');
+ $('nx').disabled=true;$('nx').textContent='Menyimpan...';
+ let w=null;if(waTarget()){try{w=window.open('','_blank');if(w){w.document.write('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mengirim booking...</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#16110e;color:#f4ead6;font-family:system-ui,sans-serif;text-align:center"><div><div style="width:46px;height:46px;border:4px solid #3a2e22;border-top-color:#25d366;border-radius:50%;margin:0 auto 16px;animation:s 1s linear infinite"></div><b style="font-size:18px">Menyiapkan WhatsApp '+esc(cap(S.emp))+'...</b><p style="color:#a89a85;margin:6px 0 0">Sebentar ya</p></div><style>@keyframes s{to{transform:rotate(360deg)}}</style></body>');w.document.close()}}catch(e){w=null}}
+ sendUI('saving');
+ const args={p_outlet:S.outlet.id,p_date:S.date,p_slot:S.time,p_employee:S.emp,p_service:S.service.name,p_customer:S.name,p_phone:S.phone};
+ let rr=await sb.rpc('create_booking_t',args);
+ if(rr.error&&(rr.error.code==='PGRST202'||/could not find|schema cache/i.test(rr.error.message||'')))rr=await sb.rpc('create_booking',args);
+ const error=rr.error;let data=rr.data,tok=null;if(!error&&data&&typeof data==='object'){tok=data.token||null;data=data.id}
+ if(error){
+  sendUI(0);if(w){try{w.close()}catch(x){}}
+  if(error.code==='23505'){S.i=flow().indexOf('time');S.time='';await loadTaken();render();return err('Jam itu baru saja diambil orang lain. Pilih jam lain.')}
+  $('nx').disabled=false;$('nx').textContent='Konfirmasi booking';
+  return err(error.code==='P0001'?error.message:'Gagal menyimpan. Periksa koneksi lalu coba lagi.')}
+ try{localStorage.setItem('gc_cust',JSON.stringify({n:S.name,p:S.phone}))}catch(e){}
+ S.done={id:data,ref:'GC-'+String(data).padStart(4,'0'),sent:false};S.qFor=null;
+ S.my=S.my.filter(x=>x.id!=data);S.my.unshift({id:data,token:tok,ref:S.done.ref,outlet:S.outlet.id,emp:S.emp,service:S.service.name,price:S.service.price,date:S.date,slot:S.time,name:S.name,phone:S.phone,status:'baru'});saveMy();
+ const u=waUrl();if(w){if(u){try{w.location.href=u;S.done.sent=true}catch(e){try{w.close()}catch(x){}}}else{try{w.close()}catch(x){}}}
+ sendUI('fin');await new Promise(r=>setTimeout(r,1300));sendUI(0);
+ render()}
+function renderDone(){
+ $('foot').style.display='none';$('prog').innerHTML='';const o=S.outlet,d=S.done,k=cap(S.emp),wu=waUrl(),sent=d.sent;
+ const hand=wu?`<div class="hand"><div class="node k">${esc(k.charAt(0))}<span class="wab">${WA_SVG}</span></div><div class="hg"><small>Kapster kamu</small><b>${esc(k)}</b>${S.date===today()?`<span class="qp" data-qn="${esc(S.emp)}">...</span>`:''}</div></div>`:'';
+ const steps=`<ol class="steps"><li class="dn"><i>✓</i><span><b>Booking tersimpan</b><small>Nomor ${d.ref}</small></span></li>${wu?`<li class="${sent?'dn':'now'}"><i>${sent?'✓':'2'}</i><span><b>${sent?'WhatsApp '+esc(k)+' sudah dibuka':'Kirim ke WhatsApp '+esc(k)}</b><small>${sent?'Pastikan kamu menekan tombol kirim di WhatsApp':'Tekan tombol hijau supaya kapster langsung tahu'}</small></span></li>`:''}<li><i>${wu?3:2}</i><span><b>Datang 5 sampai 10 menit lebih awal</b><small>${longDate(S.date)}, pukul ${S.time}</small></span></li></ol>`;
+ $('v').innerHTML=`<div class="ok"><div class="ticket"><div class="top"><div class="tick"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><div class="code">${d.ref}</div><p>Simpan atau screenshot nomor ini.</p></div>
+ <dl class="sum"><div><dt>Atas nama</dt><dd>${esc(S.name)}</dd></div><div><dt>Jadwal</dt><dd>${longDate(S.date)}<br>pukul ${S.time}</dd></div><div><dt>Layanan</dt><dd>${esc(S.service.name)}</dd></div><div><dt>Kapster</dt><dd>${esc(k)}</dd></div><div class="tot"><dt>Bayar di tempat</dt><dd>${rp(S.service.price)}</dd></div></dl></div>
+ ${hand}${steps}
+ <div class="stack">${wu?`<a class="wabtn ${sent?'sent':''}" target="_blank" rel="noopener" href="${esc(wu)}">${WA_SVG}${sent?'Kirim ulang ke':'Kirim booking ke'} WhatsApp ${esc(k)}</a>`:''}
+ <a class="btn g" target="_blank" rel="noopener" href="${esc(dirUrl(o))}">Petunjuk arah ke barber</a>
+ <button class="btn g" data-a="vmy">Lihat dan atur booking saya</button><button class="btn g" data-a="ics">Simpan ke kalender</button><button class="btn g" data-a="again">Booking lagi</button></div></div>`;scrollTo(0,0)}
+/* ---------- simpan posisi (refresh tidak kembali ke awal) ---------- */
+const KS='gc_state',KM='gc_my';
+function saveState(){try{localStorage.setItem(KS,JSON.stringify({v:S.view,i:S.i,o:S.outlet&&S.outlet.id,s:S.service&&S.service.id,e:S.emp,d:S.date,t:S.time,n:S.name,p:S.phone,done:S.done,ts:Date.now()}))}catch(e){}}
+function loadMy(){try{S.my=JSON.parse(localStorage.getItem(KM)||'[]')||[]}catch(e){S.my=[]}}
+function saveMy(){try{localStorage.setItem(KM,JSON.stringify(S.my.slice(0,30)))}catch(e){}}
+function restore(){let st=null;try{st=JSON.parse(localStorage.getItem(KS)||'null')}catch(e){}
+ if(!st||Date.now()-(st.ts||0)>12*3600e3)return;
+ S.view=st.v==='my'?'my':'flow';
+ const o=S.outlets.find(x=>x.id==st.o);if(o)S.outlet=o;
+ const sv=S.services.find(x=>x.id==st.s);if(sv)S.service=sv;
+ if(S.emps.some(e=>e.name===st.e))S.emp=st.e;
+ if(st.d&&st.d>=today())S.date=st.d;S.time=st.t||'';
+ if(st.n)S.name=st.n;if(st.p)S.phone=st.p;
+ if(S.outlet&&S.date&&S.time&&!slotsFor(S.outlet,S.date).includes(S.time))S.time='';
+ if(st.done&&S.outlet&&S.service&&S.emp&&S.date&&S.time){S.done=st.done;return}
+ const f=flow();let lim=0;
+ for(const k of f.slice(0,-1)){if(k==='loc'&&!S.outlet)break;if(k==='svc'&&!S.service)break;if(k==='emp'&&!S.emp)break;if(k==='time'&&!(S.date&&S.time))break;lim++}
+ S.i=Math.max(0,Math.min(+st.i||0,lim))}
+function resetFlow(){S.done=null;S.i=0;S.service=null;S.emp=null;S.date='';S.time='';S.taken=[];S.view='flow';if(S.outlets.length!==1)S.outlet=null;render();scrollTo(0,0)}
+
+/* ---------- dashboard booking saya ---------- */
+const startMs=b=>{const[y,m,d]=b.date.split('-').map(Number),t=mins(b.slot);return new Date(y,m-1,d,t/60|0,t%60).getTime()};
+const isAct=b=>b.status==='baru'&&startMs(b)>=Date.now();
+const kapTo=n=>{const k=S.emps.find(e=>e.name===n);return intl(k&&k.wa)||S.wa};
+const waLink=(to,msg)=>`https://wa.me/${to}?text=${encodeURIComponent(msg)}`;
+function myMsg(b,type,reason){const o=S.outlets.find(x=>x.id==b.outlet)||S.outlet||{name:'GC Barber'},k=cap(b.emp);
+ const info=`No. booking: ${b.ref}\nLayanan: ${b.service}\nJadwal: ${longDate(b.date)} pukul ${b.slot}\nAtas nama: ${b.name}`;
+ if(type==='cancel')return`Halo ${k}, mohon maaf saya membatalkan booking di ${o.name}.\n${info}${reason?'\nAlasan: '+reason:''}\nTerima kasih.`;
+ return`Halo ${k}, saya mau tanya soal booking saya di ${o.name}.\n${info}`}
+function nav(){const n=S.my.filter(isAct).length;
+ $('seg').innerHTML=`<button class="${S.view==='flow'?'on':''}" data-a="vflow">Booking baru</button><button class="${S.view==='my'?'on':''}" data-a="vmy">Booking saya${n?`<em>${n}</em>`:''}</button>`}
+async function refreshMy(){const items=S.my.filter(b=>b.token).map(b=>({id:b.id,token:b.token}));if(!items.length)return;
+ const{data,error}=await sb.rpc('my_bookings',{p_items:items});if(error||!Array.isArray(data))return;
+ data.forEach(r=>{const b=S.my.find(x=>x.id==r.id);if(b){b.status=r.status;b.date=r.date;b.slot=r.slot;b.emp=r.employee;b.service=r.service;b.price=Number(r.price)}});
+ saveMy();nav();if(S.view==='my')renderMy()}
+function myCard(b){const act=isAct(b),st=b.status==='batal'?['c','Dibatalkan']:b.status==='selesai'?['d','Selesai']:act?['a','Aktif']:['d','Sudah lewat'];
+ const d=parseD(b.date),k=cap(b.emp),to=kapTo(b.emp),showQ=act&&b.date===today()&&S.outlet&&S.outlet.id==b.outlet;
+ const rel=b.date===today()?'Hari ini':b.date===ymd(new Date(Date.now()+864e5))?'Besok':DS[d.getDay()];
+ let a='';
+ if(act)a=`${to?`<a class="btn wa" target="_blank" rel="noopener" href="${esc(waLink(to,myMsg(b,'chat')))}">${WA_SVG}Hubungi ${esc(k)}</a>`:''}<button class="btn dg" data-a="cancel" data-v="${b.id}">Batalkan booking</button>`;
+ else if(b.status==='batal')a=`${to?`<a class="btn wa" target="_blank" rel="noopener" href="${esc(waLink(to,myMsg(b,'cancel',b.reason)))}">${WA_SVG}Kabari ${esc(k)}</a>`:''}<button class="btn" data-a="vflow">Booking lagi</button>`;
+ return`<div class="mb ${act?'':'old'}">${act?'<div class="pole"></div>':''}<div class="mbi"><div class="mbt"><span class="code">${esc(b.ref)}</span><span class="bdg ${st[0]}">${st[1]}</span></div>
+ <div class="mbw"><div class="dt"><span>${DS[d.getDay()]}</span><b>${d.getDate()}</b><span>${MS[d.getMonth()]}</span></div><div class="tx"><b>${rel}, pukul ${esc(b.slot)}</b><small>${esc(b.service)} · ${rp(b.price)}</small><small>Kapster ${esc(k)}</small>${showQ?`<small class="qq" data-q="${esc(b.emp)}">${esc(qTxt(b.emp))}</small>`:''}</div></div>
+ ${a?`<div class="mba">${a}</div>`:''}</div></div>`}
+function renderMy(){$('foot').style.display='none';$('prog').innerHTML='';
+ const act=S.my.filter(isAct),old=S.my.filter(b=>!isAct(b));
+ let h='';
+ if(!S.my.length)h=`<div class="empty"><b>Belum ada booking</b><p>Booking yang kamu buat di HP ini akan muncul di sini, lengkap dengan tombol batalkan.</p><button class="btn" style="display:inline-block;flex:none;padding:13px 26px" data-a="vflow">Booking sekarang</button></div>`;
+ else{h=`<h3 style="margin-top:4px">Booking aktif</h3>`+(act.length?act.map(myCard).join(''):`<p class="hint">Tidak ada booking aktif.</p>`)+(old.length?`<h3>Riwayat</h3>`+old.map(myCard).join(''):'')}
+ $('v').innerHTML=h}
+let cancelReason='';
+function openCancel(id){const b=S.my.find(x=>x.id==id);if(!b)return;cancelReason='';const k=cap(b.emp),to=kapTo(b.emp);
+ $('sh').innerHTML=`<button class="x" data-a="close" aria-label="Tutup">✕</button><h2>Batalkan booking?</h2><p class="addr">${esc(b.ref)} · ${longDate(b.date)} pukul ${esc(b.slot)} bersama ${esc(k)}</p>
+ <h3>Alasan (opsional)</h3><div class="rs">${['Ada keperluan mendadak','Mau ganti jadwal','Berhalangan hadir'].map(t=>`<button data-a="reason" data-v="${t}">${t}</button>`).join('')}</div>
+ <div class="note">${to?`Jam ini langsung kosong lagi, dan ${esc(k)} dikabari lewat WhatsApp.`:'Jam ini langsung kosong lagi.'}</div>
+ <div class="stack" style="margin-top:14px"><button class="btn ${to?'wa':'dg'}" data-a="cancelgo" data-v="${b.id}">${to?'Ya, batalkan dan kabari '+esc(k):'Ya, batalkan booking'}</button><button class="btn g" data-a="close">Tidak jadi</button></div>`;
+ $('sheet').classList.add('open')}
+async function cancelGo(id){const b=S.my.find(x=>x.id==id);if(!b)return;const k=cap(b.emp),to=kapTo(b.emp);
+ $('sheet').classList.remove('open');b.reason=cancelReason;
+ let w=null;if(to){try{w=window.open('','_blank');if(w){w.document.write('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mengabari kapster...</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#16110e;color:#f4ead6;font-family:system-ui,sans-serif;text-align:center"><div><div style="width:46px;height:46px;border:4px solid #3a2e22;border-top-color:#25d366;border-radius:50%;margin:0 auto 16px;animation:s 1s linear infinite"></div><b style="font-size:18px">Menyiapkan WhatsApp '+esc(k)+'...</b></div><style>@keyframes s{to{transform:rotate(360deg)}}</style></body>');w.document.close()}}catch(e){w=null}}
+ const c={k,name:b.name,wa:!!to,cancel:true};sendUI('saving',c);
+ let msg='';
+ if(!b.token)msg='Booking ini tidak bisa dibatalkan online. Hubungi kapster lewat WhatsApp.';
+ else{const{error}=await sb.rpc('cancel_my_booking',{p_id:b.id,p_token:b.token});
+  if(error)msg=error.code==='P0001'?error.message:(error.code==='PGRST202'||/could not find|schema cache/i.test(error.message||''))?'Fitur batal belum aktif di server. Hubungi kapster lewat WhatsApp.':'Gagal membatalkan. Periksa koneksi lalu coba lagi.'}
+ if(msg){sendUI(0);if(w){try{w.close()}catch(x){}}err('');renderMy();toastMy(msg);return}
+ b.status='batal';saveMy();S.qFor=null;
+ if(w&&to){try{w.location.href=waLink(to,myMsg(b,'cancel',b.reason))}catch(e){try{w.close()}catch(x){}}}else if(w){try{w.close()}catch(x){}}
+ sendUI('fin',c);await new Promise(r=>setTimeout(r,1300));sendUI(0);
+ render();const o=S.outlet;if(o)loadQueue(o)}
+let tmy;function toastMy(m){let t=$('tmy');if(!t){t=document.createElement('div');t.id='tmy';t.setAttribute('role','alert');t.style.cssText='position:fixed;left:16px;right:16px;bottom:24px;max-width:508px;margin:auto;background:#3a201e;border:1px solid #5a2a26;color:#f4c4bf;padding:13px 16px;border-radius:14px;z-index:70;font-weight:500';document.body.appendChild(t)}
+ t.textContent=m;t.style.display='block';clearTimeout(tmy);tmy=setTimeout(()=>t.style.display='none',7000)}
+function saveIcs(){const o=S.outlet,st=o.slot_minutes||30,[y,m,d]=S.date.split('-'),s=mins(S.time),f=t=>`${y}${m}${d}T${pad(t/60|0)}${pad(t%60)}00`,e=x=>String(x).replace(/([,;])/g,'\\$1');
+ const t=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//GC Barber//Booking//ID','BEGIN:VEVENT','UID:'+S.done.ref+'@gcbarber','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','DTSTART:'+f(s),'DTEND:'+f(s+st),
+ 'SUMMARY:'+e(S.service.name+' di '+o.name),'LOCATION:'+e(o.address||o.name),'DESCRIPTION:'+e('Kapster '+cap(S.emp)+'. Nomor booking '+S.done.ref),'BEGIN:VALARM','TRIGGER:-PT1H','ACTION:DISPLAY','DESCRIPTION:Booking GC Barber 1 jam lagi','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/calendar'}));a.download='booking-gc-barber.ics';document.body.appendChild(a);a.click();a.remove()}
+
+/* ---------- aksi ---------- */
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;
+ if(a==='close'&&b.id==='sheet'&&e.target!==b)return;
+ if(a==='close'){$('sheet').classList.remove('open');if(maps.smap){maps.smap.remove();delete maps.smap}return}
+ if(a==='lbx'){$('lb').classList.remove('open');return}
+ if(a==='photo'){const o=S.outlet||S.outlets[0],u=phs(o)[+v];if(u){$('lbi').src=u;$('lb').classList.add('open')}return}
+ if(a==='sheet')return openSheet();
+ if(a==='copy'){const o=S.outlet||S.outlets[0];try{await navigator.clipboard.writeText(o.address||'');b.textContent='Tersalin'}catch(x){b.textContent='Salin manual'}return}
+ if(a==='ics')return saveIcs();
+ if(a==='again')return resetFlow();
+ if(a==='vflow'){if(S.done)return resetFlow();S.view='flow';render();return scrollTo(0,0)}
+ if(a==='vmy'){S.view='my';render();scrollTo(0,0);return refreshMy()}
+ if(a==='cancel')return openCancel(+v);
+ if(a==='reason'){cancelReason=cancelReason===v?'':v;document.querySelectorAll('.rs button').forEach(x=>x.classList.toggle('on',x.dataset.v===cancelReason));return}
+ if(a==='cancelgo')return cancelGo(+v);
+ if(a==='outlet'){S.outlet=S.outlets.find(o=>o.id==v);S.date='';S.time='';return render()}
+ if(a==='service'){S.service=S.services.find(o=>o.id==v);return render()}
+ if(a==='emp'){S.emp=v;S.time='';S.taken=[];return render()}
+ if(a==='date'){S.date=v;S.time='';saveState();markDates();paintSlots();const my=v;await loadTaken();if(S.date===my)paintSlots();return}
+ if(a==='time'){S.time=v;err('');saveState();paintSlots()}
+});
+$('bk').onclick=()=>{S.i--;render();scrollTo(0,0)};
+$('nx').onclick=async()=>{const k=flow()[S.i];
+ if(k==='loc'&&!S.outlet)return err('Pilih lokasi dulu');
+ if(k==='svc'&&!S.service)return err('Pilih layanan dulu');
+ if(k==='emp'&&!S.emp)return err('Pilih kapster dulu');
+ if(k==='time'){if(!S.date||!S.time)return err('Pilih tanggal dan jam dulu');
+  await loadTaken();if(S.taken.includes(S.time)){S.time='';paintSlots();return err('Jam itu baru saja terisi. Pilih jam lain.')}}
+ if(k==='ok')return submit();
+ S.i++;render();scrollTo(0,0)};
+
+document.addEventListener('input',e=>{if(e.target.id==='nm'){S.name=e.target.value;saveState()}if(e.target.id==='hp'){S.phone=e.target.value;saveState()}});
+setInterval(()=>{if(S.view==='my'&&!document.hidden)refreshMy()},60000);
+setInterval(tick,15000);
+setInterval(()=>{const o=S.outlet||(S.outlets.length===1?S.outlets[0]:null);if(o&&!document.hidden){loadQueue(o);hero()}},60000);
+async function loadEmps(){
+ const r=await sb.rpc('booking_kapsters');
+ if(!r.error&&Array.isArray(r.data))return r.data.map(e=>({name:e.name,wa:intl(e.wa)}));
+ const f=await sb.from('employees').select('name').eq('active',true).order('name');
+ return(f.data||[]).map(e=>({name:e.name,wa:''}))}
+(async function init(){
+ loadMy();
+ try{const c=JSON.parse(localStorage.getItem('gc_cust')||'null');if(c){S.name=c.n||'';S.phone=c.p||''}}catch(e){}
+ const[o,s,m,w]=await Promise.all([sb.from('outlets').select('*').order('id'),sb.from('services').select('*').order('price'),loadEmps(),sb.from('settings').select('value').eq('key','wa_number').maybeSingle()]);
+ if(o.error||s.error){$('foot').style.display='none';hero();return $('v').innerHTML='<p class="hint">Data tidak bisa dimuat. Periksa koneksi lalu <a href="" style="color:var(--brass)">muat ulang</a>.</p>'}
+ S.outlets=o.data||[];S.services=s.data||[];S.emps=m||[];
+ const n=String(w.data&&w.data.value||'').replace(/\D/g,'');S.wa=n.startsWith('0')?'62'+n.slice(1):n;
+ if(!S.outlets.length){$('foot').style.display='none';hero();return $('v').innerHTML='<p class="hint">Lokasi belum diatur. Owner bisa mengaturnya di halaman admin.</p>'}
+ if(S.outlets.length===1)S.outlet=S.outlets[0];
+ restore();render();refreshMy()})();
+</script></body></html>

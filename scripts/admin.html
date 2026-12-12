@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Admin GC Barber</title><meta name="theme-color" content="#16110e">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+:root{--ink:#16110e;--card:#211a14;--card2:#2a2119;--line:#3a2e22;--brass:#c9a24b;--cream:#f4ead6;--mute:#a89a85;--red:#b23a34;--blue:#2f5d9a;--ok:#78c47c;--bad:#e8685f;--slab:'Alfa Slab One','Rockwell','Georgia',serif;--sans:'DM Sans',system-ui,-apple-system,'Segoe UI',sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--cream);font-family:var(--sans);font-size:15px;line-height:1.5}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.wrap{max-width:720px;margin:0 auto;padding:14px 16px 120px}
+.pole{height:10px;background:repeating-linear-gradient(-45deg,var(--red) 0 10px,var(--cream) 10px 20px,var(--blue) 20px 30px)}
+h1,h2{font-family:var(--slab);font-weight:400;margin:0}h1{font-size:24px}h2{font-size:19px;margin-bottom:6px}
+.hint{color:var(--mute);font-size:13.5px;margin:4px 0 12px}.bad{color:var(--bad)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+label{display:block;font-size:13.5px;color:var(--mute);margin:12px 2px 5px}
+input[type=text],input[type=password],input[type=tel],input[type=number],input[type=date],input[type=time],select,textarea{width:100%;padding:12px;border-radius:11px;border:1.5px solid var(--line);background:var(--ink);font-size:16px}
+textarea{min-height:76px;resize:vertical}
+input:focus,select:focus,textarea:focus{border-color:var(--brass);outline:none}
+.btn{padding:12px 16px;border:0;border-radius:12px;font-weight:700;background:var(--brass);color:var(--ink);text-decoration:none;display:inline-block;text-align:center}
+.btn.g{background:var(--card2);color:var(--cream);border:1px solid var(--line)}
+.btn.s{padding:8px 12px;font-size:13.5px;border-radius:10px}.btn:disabled{opacity:.45}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>.grow{flex:1;min-width:140px}
+
+/* login */
+.login{max-width:380px;margin:12vh auto 0;padding:0 16px;text-align:center}
+.login .card{padding:0;overflow:hidden;text-align:left}.login .in{padding:20px}
+.logo{width:54px;height:54px;border-radius:50%;background:var(--brass);color:var(--ink);display:grid;place-items:center;font-family:var(--slab);font-size:22px;margin:0 0 12px}
+
+/* top */
+.top{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.top select{flex:1;min-width:150px}
+.tabs{display:flex;gap:6px;margin-bottom:14px;position:sticky;top:0;background:var(--ink);padding:6px 0;z-index:5}
+.tabs button{flex:1;padding:11px 6px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-weight:700}
+.tabs button.on{background:var(--brass);color:var(--ink);border-color:var(--brass)}
+.savebar{position:fixed;left:0;right:0;bottom:0;background:rgba(22,17,14,.96);border-top:1px solid var(--line);padding:10px 16px calc(12px + env(safe-area-inset-bottom));display:none;z-index:6}
+.savebar>div{max-width:720px;margin:auto;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.savebar span{font-size:13.5px;color:var(--mute)}.savebar.d span{color:var(--brass)}
+
+/* jam buka */
+.hr{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px dashed var(--line)}
+.hr{flex-wrap:wrap}.hr .dn{width:70px;flex:none}.hr .tm{display:flex;align-items:center;gap:8px;flex:1 1 230px;min-width:0}
+.hr .tm input{flex:1;min-width:0;width:100%;padding:9px 8px;font-size:15px}.hr .tm em{color:var(--mute);font-style:normal;font-size:13px}
+@media (max-width:560px){.hr .tm{flex-basis:100%;padding-left:58px}}
+.hr.closed .dn{color:var(--mute)}.hr.closed .tm{opacity:.4}
+.sw{position:relative;display:inline-block;width:46px;height:26px;margin:0;flex:none}
+.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw span{position:absolute;inset:0;background:#4a3d30;border-radius:99px;transition:.2s}
+.sw span:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;border-radius:50%;background:var(--cream);transition:.2s}
+.sw input:checked+span{background:var(--ok)}.sw input:checked+span:before{transform:translateX(20px)}
+.sw input:focus-visible+span{outline:2px solid var(--brass);outline-offset:2px}
+.offs{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.off{background:var(--card2);border:1px solid var(--line);border-radius:99px;padding:5px 6px 5px 12px;font-size:13.5px;display:flex;align-items:center;gap:6px}
+.off button{border:0;background:#3d3226;border-radius:50%;width:24px;height:24px;line-height:1}
+
+/* lokasi */
+#amap{height:300px;border-radius:14px;border:1px solid var(--line);margin:10px 0;overflow:hidden;background:var(--card)}
+#amap .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.88) saturate(.6)}
+.pin{width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--brass);border:3px solid var(--ink);display:grid;place-items:center;box-shadow:0 2px 8px #0008}
+.pin span{transform:rotate(45deg);font-size:15px;color:var(--ink)}
+.res{display:block;width:100%;text-align:left;background:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:6px;font-size:13.5px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chk{display:flex;align-items:center;gap:10px;margin-top:14px;color:var(--cream);font-size:15px}.chk input{width:20px;height:20px}
+
+/* libur rutin + foto */
+.dchips{display:flex;gap:6px;flex-wrap:wrap}
+.dchips button{flex:1;min-width:58px;padding:10px 4px;border-radius:12px;border:1.5px solid var(--line);background:var(--ink);font-weight:700}
+.dchips button.on{background:#3a201e;border-color:var(--bad);color:var(--bad)}
+.ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:10px 0}
+.ph div{position:relative;aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:var(--ink);border:1px solid var(--line)}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph .x{position:absolute;top:5px;right:5px;width:28px;height:28px;border-radius:50%;border:0;background:#000a;color:#fff;font-size:13px}
+.ph .cv{position:absolute;left:5px;bottom:5px;font-size:11.5px;border:0;border-radius:99px;padding:3px 9px;background:#000a;color:var(--cream)}
+.ph .cv.is{background:var(--brass);color:var(--ink);font-weight:700}
+.danger{border-color:#5a2a26}.btn.dg{background:#3a201e;color:var(--bad);border:1px solid #5a2a26}
+/* booking */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
+.stat b{display:block;font-family:var(--slab);font-weight:400;font-size:22px;color:var(--brass)}.stat span{font-size:12.5px;color:var(--mute)}
+.chips{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto}
+.chips button{flex:none;padding:8px 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-size:14px}
+.chips button.on{background:var(--brass);color:var(--ink);border-color:var(--brass);font-weight:700}
+.dh{font-size:13.5px;color:var(--mute);margin:16px 2px 6px}
+.bk{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px}
+.bk .tm{flex:none;width:58px;font-family:var(--slab);font-size:19px;color:var(--brass)}
+.bk .in{flex:1;min-width:0}.bk b{display:block}.bk small{color:var(--mute);display:block;font-size:13px}
+.bk.batal{opacity:.5}.bk.selesai .tm{color:var(--ok)}
+.bd{display:inline-block;font-size:12px;border-radius:99px;padding:2px 9px;background:#3a3020;color:var(--brass);margin-left:6px;font-weight:500}
+.bd.selesai{background:#1f3322;color:var(--ok)}.bd.batal{background:#3a201e;color:var(--bad)}
+.bd.w{background:#3a201e;color:var(--bad)}
+.bk .a{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.bk a{color:var(--brass)}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--cream);color:var(--ink);padding:11px 18px;border-radius:12px;font-weight:700;z-index:30;max-width:90vw;text-align:center;display:none}
+</style></head><body>
+
+<div id="login" class="login" style="display:none">
+  <div class="card"><div class="pole"></div><div class="in">
+    <div class="logo">GC</div><h1>Admin GC Barber</h1>
+    <p class="hint">Masukkan PIN owner untuk mengatur booking, jam buka, dan lokasi.</p>
+    <label for="pin">PIN owner</label>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN">
+    <p class="hint bad" id="lerr" role="alert" style="min-height:20px;margin:8px 0"></p>
+    <button class="btn" id="lgo" style="width:100%">Masuk</button>
+  </div></div>
+</div>
+
+<div id="app" class="wrap" style="display:none">
+  <div class="top">
+    <select id="osel" aria-label="Pilih lokasi"></select>
+    <button class="btn g s" data-act="newo">Lokasi baru</button>
+    <button class="btn g s" data-act="out">Keluar</button>
+  </div>
+  <nav class="tabs"><button data-tab="book">Booking</button><button data-tab="hours">Jam buka</button><button data-tab="kap">Kapster</button><button data-tab="loc">Lokasi</button></nav>
+  <div id="tab"></div>
+</div>
+<div class="savebar" id="sb"><div><span id="sbt"></span><button class="btn" id="save" data-act="save">Simpan</button></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const sb=supabase.createClient('https://vezwrqepspisxeinyffi.supabase.co','sb_publishable_A52DUTcMdtX5wYJkBk3j1A_mCroxKK8');
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rp=n=>'Rp'+Number(n).toLocaleString('id-ID');
+const cap=s=>String(s).replace(/\b\w/g,c=>c.toUpperCase());
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ymd(new Date());
+const addDays=(n)=>{const d=new Date();d.setDate(d.getDate()+n);return ymd(d)};
+const parseD=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const mins=t=>{const[h,m]=String(t).split(':').map(Number);return h*60+m};
+const DAYS=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+const MON=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const longDate=s=>{const d=parseD(s);return DAYS[d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear()};
+const ORDER=[1,2,3,4,5,6,0];
+const A={kaps:[],kapErr:'',kf:'all',pin:'',outlets:[],D:null,tab:'book',filter:'today',bks:[],dirty:false,map:null,mk:null,res:[]};
+const pin=()=>L.divIcon({className:'',html:'<div class="pin"><span>✂</span></div>',iconSize:[34,34],iconAnchor:[17,34]});
+let tt;const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',m.length>60?8000:3600)};
+
+/* ---------- login ---------- */
+async function login(p){
+ const{data,error}=await sb.rpc('check_owner',{p_pin:p});
+ if(error)return'Tidak bisa terhubung. Pastikan migrasi-booking-v2.sql sudah dijalankan di Supabase.';
+ if(!data)return'PIN salah';
+ A.pin=p;try{sessionStorage.setItem('gc_pin',p)}catch(e){}
+ try{await boot()}catch(e){return'Gagal memuat data: '+(e.message||e)}
+ return''}
+$('lgo').onclick=async()=>{$('lgo').disabled=true;$('lerr').textContent='';const m=await login($('pin').value.trim());$('lgo').disabled=false;$('lerr').textContent=m;if(!m)$('pin').value=''};
+$('pin').addEventListener('keydown',e=>{if(e.key==='Enter')$('lgo').click()});
+
+/* ---------- data ---------- */
+const defSched=(a,b)=>{const s={};for(let d=0;d<7;d++)s[d]={open:a,close:b,closed:false};return s};
+const blank=()=>({id:null,name:'GC Barber',address:'',lat:-6.2088,lng:106.8456,active:true,schedule:defSched('10:00','21:00'),slot_minutes:30,closed_dates:[],max_days:30,maps_url:'',photos:[]});
+function setDraft(o){
+ if(!o)A.D=blank();else{
+  const sc=defSched(o.open_time||'10:00',o.close_time||'21:00');
+  if(o.schedule)for(let d=0;d<7;d++)if(o.schedule[d])sc[d]={open:o.schedule[d].open,close:o.schedule[d].close,closed:!!o.schedule[d].closed};
+  A.D={id:o.id,name:o.name,address:o.address||'',lat:o.lat,lng:o.lng,active:o.active,schedule:sc,slot_minutes:o.slot_minutes||30,closed_dates:[...(o.closed_dates||[])],max_days:o.max_days||30,maps_url:o.maps_url||'',photos:[...(o.photos||[])]}}
+ A.dirty=false}
+async function loadOutlets(sel){
+ const{data,error}=await sb.rpc('owner_list_outlets',{p_pin:A.pin});if(error)throw error;
+ A.outlets=data||[];setDraft(A.outlets.find(x=>x.id==sel)||A.outlets[0]||null);paintOutletSel()}
+function paintOutletSel(){const s=$('osel');
+ s.innerHTML=A.outlets.map(o=>`<option value="${o.id}" ${A.D.id==o.id?'selected':''}>${esc(o.name)}${o.active?'':' (disembunyikan)'}</option>`).join('')+(A.D.id?'':'<option selected>Lokasi baru (belum disimpan)</option>')}
+async function loadBookings(){
+ const{data,error}=await sb.rpc('list_bookings',{p_pin:A.pin,p_from:addDays(-14)});
+ if(error){toast('Gagal memuat booking');return}A.bks=data||[];if(A.tab==='book')renderBook()}
+async function loadKaps(){
+ const{data,error}=await sb.rpc('owner_list_kapsters',{p_pin:A.pin});
+ if(error){A.kaps=[];A.kapErr=error.code==='PGRST202'||/could not find|schema cache/i.test(error.message||'')?'Database belum siap. Jalankan migrasi-booking-v5.sql di Supabase SQL Editor, lalu muat ulang halaman ini.':'Gagal memuat kapster: '+(error.message||'periksa koneksi')}
+ else{A.kaps=data||[];A.kapErr=''}
+ if(A.tab==='kap'||A.tab==='book')renderTab()}
+async function boot(){
+ await loadOutlets();$('login').style.display='none';$('app').style.display='';renderTab();loadBookings();loadKaps()}
+
+/* ---------- tab ---------- */
+function renderTab(){
+ if(A.map){A.map.remove();A.map=null;A.mk=null}
+ const t=A.tab;$('tab').innerHTML=t==='book'?'<div id="bkv"></div>':t==='hours'?hoursHtml():t==='kap'?kapHtml():locHtml();
+ document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+ $('sb').style.display=(t==='book'||t==='kap')?'none':'block';
+ if(t==='book')renderBook();if(t==='loc')initLoc();paintSave()}
+function paintSave(){$('sb').classList.toggle('d',A.dirty);
+ $('sbt').textContent=A.dirty?'Ada perubahan yang belum disimpan':(A.D.id?'Semua perubahan sudah tersimpan':'Lokasi baru, belum disimpan');
+ $('save').disabled=!A.dirty&&!!A.D.id}
+const dirty=()=>{A.dirty=true;paintSave()};
+window.addEventListener('beforeunload',e=>{if(A.dirty){e.preventDefault();e.returnValue=''}});
+
+/* ---------- booking ---------- */
+function dayCfg(o,ds){
+ if((o.closed_dates||[]).includes(ds))return{closed:true};
+ const c=(o.schedule&&o.schedule[parseD(ds).getDay()])||{open:o.open_time,close:o.close_time,closed:false};
+ return c.closed?{closed:true}:{closed:false,open:c.open,close:c.close}}
+function outside(b){const o=A.outlets.find(x=>x.id==b.outlet_id);if(!o||b.status!=='baru')return false;
+ const c=dayCfg(o,b.date);if(c.closed)return true;const t=mins(b.slot);return t<mins(c.open)||t+(o.slot_minutes||30)>mins(c.close)}
+const kapWa=n=>{const k=A.kaps.find(x=>x.name===n);return k&&k.wa?waNum(k.wa):''};
+const kapWaLink=b=>{const to=kapWa(b.employee);if(!to)return'';
+ const m=`Booking untuk ${cap(b.employee)}:\n${b.customer} (${b.phone})\n${b.service}\n${longDate(b.date)} pukul ${b.slot}`;
+ return`<a class="btn g s" target="_blank" rel="noopener" href="https://wa.me/${to}?text=${encodeURIComponent(m)}">Kirim ke WA kapster</a>`};
+const waNum=p=>{let n=String(p).replace(/\D/g,'');return n.startsWith('0')?'62'+n.slice(1):n};
+function renderBook(){
+ const el=$('bkv');if(!el)return;const t=today(),tm=addDays(1),multi=A.outlets.length>1;
+ const outletBks=A.bks.filter(b=>!multi||!b.outlet_id||b.outlet_id==A.D.id);
+ const kn=[...new Set([...A.kaps.filter(k=>k.active).map(k=>k.name),...outletBks.map(b=>b.employee)])].sort();
+ if(A.kf!=='all'&&!kn.includes(A.kf))A.kf='all';
+ const mine=A.kf==='all'?outletBks:outletBks.filter(b=>b.employee===A.kf);
+ const qn=n=>outletBks.filter(b=>b.date===t&&b.status==='baru'&&b.employee===n).length;
+ const day=mine.filter(b=>b.date===t),act=day.filter(b=>b.status!=='batal');
+ const f=A.filter,list=mine.filter(b=>f==='today'?b.date===t:f==='tomorrow'?b.date===tm:f==='next'?b.date>t:b.date<t);
+ if(f==='past')list.reverse();
+ let h=`<div class="stats"><div class="stat"><b>${act.length}</b><span>Booking hari ini</span></div><div class="stat"><b>${day.filter(b=>b.status==='selesai').length}</b><span>Selesai</span></div><div class="stat"><b>${rp(act.reduce((s,b)=>s+Number(b.price),0)).replace('Rp','')}</b><span>Estimasi (Rp)</span></div></div>
+ <div class="row" style="margin-bottom:10px"><div class="chips" style="margin:0;flex:1">${[['today','Hari ini'],['tomorrow','Besok'],['next','Mendatang'],['past','Riwayat']].map(([k,n])=>`<button class="${f===k?'on':''}" data-act="flt" data-v="${k}">${n}</button>`).join('')}</div><button class="btn g s" data-act="rf">Muat ulang</button></div>
+ <div class="chips" aria-label="Filter kapster"><button class="${A.kf==='all'?'on':''}" data-act="kf" data-v="all">Semua kapster</button>${kn.map(n=>`<button class="${A.kf===n?'on':''}" data-act="kf" data-v="${esc(n)}">${esc(cap(n))} (${qn(n)})</button>`).join('')}</div>
+ <p class="hint" style="margin-top:-4px">Angka di samping nama kapster = antrian aktif hari ini.</p>`;
+ if(!list.length)h+='<div class="card"><p class="hint" style="margin:0">Belum ada booking di bagian ini.</p></div>';
+ let last='';list.forEach(b=>{if(b.date!==last){last=b.date;h+=`<div class="dh">${b.date===t?'Hari ini, ':b.date===tm?'Besok, ':''}${longDate(b.date)}</div>`}
+  h+=`<div class="bk ${b.status}"><div class="tm">${esc(b.slot)}</div><div class="in"><b>${esc(b.customer)}<span class="bd ${b.status}">${b.status==='baru'?'Baru':b.status==='selesai'?'Selesai':'Batal'}</span>${outside(b)?'<span class="bd w">Di luar jam buka</span>':''}</b>
+  <small>${esc(b.service)}, kapster ${esc(cap(b.employee))}, ${rp(b.price)}</small>
+  <small><a href="tel:${esc(b.phone)}">${esc(b.phone)}</a> &nbsp; <a target="_blank" rel="noopener" href="https://wa.me/${waNum(b.phone)}">WhatsApp</a></small>
+  <div class="a">${kapWaLink(b)}${b.status==='baru'?`<button class="btn s" data-act="st" data-id="${b.id}" data-v="selesai">Selesai</button><button class="btn g s" data-act="st" data-id="${b.id}" data-v="batal">Batalkan</button>`:`<button class="btn g s" data-act="st" data-id="${b.id}" data-v="baru">Kembalikan ke baru</button>`}</div></div></div>`});
+ el.innerHTML=h}
+
+/* ---------- kapster ---------- */
+function kapHtml(){
+ const t=today();
+ if(A.kapErr)return`<div class="card"><h2>Kapster</h2><p class="hint bad">${esc(A.kapErr)}</p><button class="btn g s" data-act="kapreload">Coba lagi</button></div>`;
+ let h=`<div class="card"><h2>Nomor WhatsApp kapster</h2><p class="hint">Isi nomor WhatsApp tiap kapster. Saat pelanggan selesai booking, pesan booking otomatis dibuka ke WhatsApp kapster yang dipilih. Format bebas: 0812xxxx atau +62812xxxx. Kosongkan kalau kapster tidak mau menerima.</p></div>`;
+ if(!A.kaps.length)return h+'<div class="card"><p class="hint" style="margin:0">Belum ada kapster. Tambahkan kapster dulu di aplikasi kasir.</p></div>';
+ return h+A.kaps.map((k,i)=>{
+  const n=A.bks.filter(b=>b.date===t&&b.status==='baru'&&b.employee===k.name).length;
+  return`<div class="card"><div class="row" style="justify-content:space-between"><b style="font-size:17px">${esc(cap(k.name))}</b><span class="bd ${k.active?'':'batal'}" style="margin:0">${k.active?'Aktif':'Nonaktif'}</span></div>
+  <p class="hint" style="margin:2px 0 0">Antrian hari ini: ${n} orang</p>
+  <label for="wa${i}">Nomor WhatsApp</label>
+  <div class="row"><input id="wa${i}" type="tel" inputmode="tel" class="grow" placeholder="08xxxxxxxxxx" value="${esc(k.wa||'')}" autocomplete="off"><button class="btn s" data-act="kapsave" data-i="${i}">Simpan</button></div>
+  <p class="hint" style="margin:8px 2px 0">${k.wa?`Tersimpan: +${esc(k.wa)} · <a target="_blank" rel="noopener" style="color:var(--brass)" href="https://wa.me/${esc(waNum(k.wa))}">Tes buka WhatsApp</a>`:'Belum ada nomor. Pelanggan yang memilih kapster ini tidak bisa kirim ke WhatsApp kapster.'}</p></div>`}).join('')}
+
+/* ---------- jam buka ---------- */
+function hoursHtml(){const D=A.D;
+ return `<div class="card"><h2>Libur rutin tiap minggu</h2><p class="hint">Pilih hari barber libur setiap minggu. Hari yang merah tidak bisa dibooking.</p>
+ <div class="dchips">${ORDER.map(d=>`<button data-act="wk" data-v="${d}" class="${D.schedule[d].closed?'on':''}" aria-pressed="${D.schedule[d].closed}">${DAYS[d].slice(0,3)}</button>`).join('')}</div></div>
+ <div class="card"><h2>Jam buka tiap hari</h2><p class="hint">Geser tombol untuk buka atau tutup. Pelanggan hanya bisa booking di jam ini.</p>`+
+ ORDER.map(d=>{const c=D.schedule[d];return `<div class="hr ${c.closed?'closed':''}" data-day="${d}"><label class="sw"><input type="checkbox" data-f="open" aria-label="Buka hari ${DAYS[d]}" ${c.closed?'':'checked'}><span></span></label><b class="dn">${DAYS[d]}</b><div class="tm"><input type="time" data-f="ot" value="${c.open}" ${c.closed?'disabled':''} aria-label="Jam buka ${DAYS[d]}"><em>sampai</em><input type="time" data-f="ct" value="${c.close}" ${c.closed?'disabled':''} aria-label="Jam tutup ${DAYS[d]}"></div></div>`}).join('')+
+ `<div style="margin-top:12px"><button class="btn g s" data-act="copymon">Samakan semua hari dengan jam hari Senin</button></div></div>
+ <div class="card"><h2>Aturan booking</h2>
+ <label for="slotm">Durasi tiap slot (satu pelanggan)</label><select id="slotm">${[15,20,30,45,60,90].map(n=>`<option value="${n}" ${D.slot_minutes==n?'selected':''}>${n} menit</option>`).join('')}</select>
+ <label for="maxd">Pelanggan bisa booking sampai</label><select id="maxd">${[[3,'3 hari ke depan'],[7,'1 minggu ke depan'],[14,'2 minggu ke depan'],[30,'1 bulan ke depan'],[60,'2 bulan ke depan']].map(([n,t])=>`<option value="${n}" ${D.max_days==n?'selected':''}>${t}</option>`).join('')}</select></div>
+ <div class="card"><h2>Libur khusus</h2><p class="hint">Tanggal tertentu yang barber tutup (hari raya, cuti, renovasi).</p>
+ <div class="row"><input type="date" id="offd" class="grow" min="${today()}" aria-label="Tanggal libur"><button class="btn s" data-act="addoff">Tambah libur</button></div><div class="offs" id="offs">${offsHtml()}</div></div>`}
+const offsHtml=()=>A.D.closed_dates.length?[...A.D.closed_dates].sort().map(x=>`<span class="off">${longDate(x)}<button data-act="deloff" data-v="${x}" aria-label="Hapus libur ${x}">✕</button></span>`).join(''):'<p class="hint" style="margin:0">Belum ada libur khusus.</p>';
+
+/* ---------- lokasi ---------- */
+function locHtml(){const D=A.D;
+ return `<div class="card"><h2>Data barber</h2>
+ <label for="nm">Nama barber</label><input id="nm" type="text" value="${esc(D.name)}">
+ <label for="ad">Alamat lengkap (tampil ke pelanggan)</label><textarea id="ad" placeholder="Contoh: Jl. Melati No. 12, Kelurahan ..., Kota ...">${esc(D.address)}</textarea>
+ <div class="row" style="margin-top:8px"><button class="btn g s" data-act="rev">Isi alamat dari titik peta</button></div>
+ <label class="chk"><input type="checkbox" id="act" ${D.active?'checked':''}> Tampilkan lokasi ini di halaman booking</label></div>
+ <div class="card"><h2>Titik di peta</h2><p class="hint">Cari alamat, pakai lokasi HP, atau geser pin sampai tepat di depan barber. Pin ini yang muncul di peta pelanggan.</p>
+ <div class="row"><input id="q" type="text" class="grow" placeholder="Cari alamat atau nama tempat"><button class="btn s" data-act="search">Cari</button><button class="btn g s" data-act="gps">Pakai lokasi saya</button></div>
+ <div id="qr"></div><div id="amap"></div>
+ <div class="two"><div><label for="lat">Lintang (lat)</label><input id="lat" type="number" step="any" value="${D.lat}"></div><div><label for="lng">Bujur (lng)</label><input id="lng" type="number" step="any" value="${D.lng}"></div></div></div>
+ <div class="card"><h2>Link Google Maps (opsional)</h2><p class="hint">Buka Google Maps, cari barber kamu, tekan Bagikan lalu salin link. Tempel di sini. Tombol Petunjuk arah milik pelanggan akan membuka link ini. Kalau dikosongkan, dipakai titik pin di atas.</p>
+ <input id="murl" type="text" placeholder="https://maps.app.goo.gl/..." value="${esc(D.maps_url)}"><p class="hint" id="mnote" style="margin:8px 2px 0"></p>
+ <div style="margin-top:8px"><a class="btn g s" id="test" target="_blank" rel="noopener" href="${esc(mapUrl())}">Uji tombol Petunjuk arah</a></div></div>
+ <div class="card"><h2>Foto barber</h2><p class="hint">Foto pertama jadi sampul di halaman booking. Maksimal 8 foto. Foto dari galeri HP otomatis dikecilkan.</p>
+ <div id="phs">${photosHtml()}</div>
+ <div class="row"><label class="btn g s" style="margin:0">Pilih foto dari galeri<input id="pf" type="file" accept="image/*" multiple hidden></label></div>
+ <label for="pu">Atau tempel link foto (https://...)</label><div class="row"><input id="pu" type="text" class="grow" placeholder="https://..."><button class="btn g s" data-act="phurl">Tambah</button></div>
+ <p class="hint" style="margin-top:8px">Foto dari Google Maps tidak bisa ditarik otomatis. Cara paling mudah: simpan fotonya dari Google Maps ke HP, lalu pilih dari galeri di sini.</p></div>
+ ${A.D.id?`<div class="card danger"><h2>Hapus lokasi</h2><p class="hint">Menghapus lokasi ini dari sistem. Kalau sudah ada riwayat booking, lokasi tidak bisa dihapus. Matikan "Tampilkan lokasi ini di halaman booking" untuk menyembunyikannya.</p><button class="btn dg s" data-act="delo">Hapus lokasi ini</button></div>`:''}`}
+const photosHtml=()=>(A.D.photos.length?`<div class="ph">${A.D.photos.map((u,i)=>`<div><img src="${esc(u)}" alt="Foto ${i+1}"><button class="x" data-act="phdel" data-v="${i}" aria-label="Hapus foto ${i+1}">✕</button><button class="cv ${i?'':'is'}" ${i?`data-act="phcover" data-v="${i}"`:'disabled'}>${i?'Jadikan sampul':'Sampul'}</button></div>`).join('')}</div>`:'<p class="hint">Belum ada foto.</p>');
+const mapUrl=()=>/^https?:\/\//i.test(A.D.maps_url||'')?A.D.maps_url:`https://www.google.com/maps/search/?api=1&query=${A.D.lat},${A.D.lng}`;
+function initLoc(){const D=A.D,el=$('amap');
+ if(!window.L){el.innerHTML='<p class="hint" style="padding:14px">Peta tidak bisa dimuat. Isi lintang dan bujur manual.</p>';return}
+ A.map=L.map(el).setView([D.lat,D.lng],16);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(A.map);
+ A.mk=L.marker([D.lat,D.lng],{draggable:true,icon:pin()}).addTo(A.map);
+ A.mk.on('dragend',()=>{const p=A.mk.getLatLng();setPoint(p.lat,p.lng)});
+ A.map.on('click',e=>setPoint(e.latlng.lat,e.latlng.lng));setTimeout(()=>A.map.invalidateSize(),120)}
+function setPoint(lat,lng,fly){
+ A.D.lat=+(+lat).toFixed(6);A.D.lng=+(+lng).toFixed(6);
+ if($('lat'))$('lat').value=A.D.lat;if($('lng'))$('lng').value=A.D.lng;
+ if(A.mk)A.mk.setLatLng([A.D.lat,A.D.lng]);if(fly&&A.map)A.map.setView([A.D.lat,A.D.lng],17);
+ if($('test'))$('test').href=mapUrl();dirty()}
+function parseCoords(s){let t=s.trim();try{t=decodeURIComponent(t)}catch(e){}
+ const m=t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||t.match(/[?&](?:q|query|ll|destination|center)=(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/)||t.match(/^(-?\d+\.\d+)\s*[, ]\s*(-?\d+\.\d+)$/);
+ return m?[+m[1],+m[2]]:null}
+async function geoSearch(){
+ const q=$('q').value.trim();if(!q)return;$('qr').innerHTML='<p class="hint">Mencari...</p>';
+ try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=id&accept-language=id&q='+encodeURIComponent(q));A.res=await r.json();
+  $('qr').innerHTML=A.res.length?A.res.map((x,i)=>`<button class="res" data-act="pick" data-i="${i}">${esc(x.display_name)}</button>`).join(''):'<p class="hint">Alamat tidak ditemukan. Coba tulis lebih singkat (nama jalan dan kota), atau geser pin langsung di peta.</p>'}
+ catch(e){$('qr').innerHTML='<p class="hint bad">Pencarian gagal. Periksa koneksi, atau geser pin langsung di peta.</p>'}}
+
+/* ---------- simpan ---------- */
+async function save(){
+ const D=A.D;
+ if(D.name.trim().length<2)return toast('Isi nama barber dulu');
+ if(!D.address.trim()||/ganti alamat/i.test(D.address)){A.tab='loc';renderTab();return toast('Isi alamat barber dulu')}
+ if(!isFinite(D.lat)||!isFinite(D.lng)||Math.abs(D.lat)>90||Math.abs(D.lng)>180)return toast('Titik peta tidak valid');
+ const open=ORDER.filter(d=>!D.schedule[d].closed);
+ for(const d of open){const c=D.schedule[d];
+  if(!c.open||!c.close||mins(c.close)-mins(c.open)<D.slot_minutes){A.tab='hours';renderTab();return toast(`Jam ${DAYS[d]} belum benar: jam tutup harus setelah jam buka`)}}
+ $('save').disabled=true;$('save').textContent='Menyimpan...';
+ const op=open.length?open.map(d=>D.schedule[d].open).sort()[0]:'10:00',cl=open.length?open.map(d=>D.schedule[d].close).sort().slice(-1)[0]:'21:00';
+ const{data,error}=await sb.rpc('owner_save_outlet',{p_pin:A.pin,p_data:{...D,open_time:op,close_time:cl}});
+ $('save').textContent='Simpan';
+ if(error){$('save').disabled=false;return toast(error.message&&/PIN|wajib|valid|ditemukan|Foto/i.test(error.message)?error.message:/photos|column|42703/i.test((error.message||'')+(error.code||''))?'Database belum siap untuk foto. Jalankan migrasi-booking-v3.sql di Supabase SQL Editor, lalu Simpan lagi.':'Gagal menyimpan: '+(error.message||'periksa koneksi dan migrasi v2/v3 di Supabase'))}
+ const sent=[...D.photos];
+ await loadOutlets(data);await loadBookings();
+ const got=((A.outlets.find(x=>x.id==data)||{}).photos||[]).length;
+ if(sent.length&&got!==sent.length){A.D.photos=sent;A.dirty=true;renderTab();return toast('Foto belum tersimpan di database. Jalankan migrasi-booking-v3.sql di Supabase SQL Editor, lalu tekan Simpan lagi.')}
+ renderTab();
+ const n=A.bks.filter(b=>b.date>=today()&&(b.outlet_id==data)&&outside(b)).length;
+ toast(n?`Tersimpan. Ada ${n} booking aktif di luar jam buka baru, cek tab Booking.`:'Tersimpan. Perubahan langsung berlaku di halaman booking.')}
+
+/* ---------- aksi ---------- */
+document.addEventListener('click',async e=>{
+ const tb=e.target.closest('[data-tab]');if(tb){A.tab=tb.dataset.tab;return renderTab()}
+ const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,v=b.dataset.v;
+ if(a==='out'){try{sessionStorage.removeItem('gc_pin')}catch(x){}A.dirty=false;return location.reload()}
+ if(a==='newo'){if(A.dirty&&!confirm('Perubahan belum disimpan akan hilang. Lanjut?'))return;setDraft(null);A.dirty=true;paintOutletSel();A.tab='loc';return renderTab()}
+ if(a==='flt'){A.filter=v;return renderBook()}
+ if(a==='kf'){A.kf=v;return renderBook()}
+ if(a==='kapreload'){await loadKaps();return}
+ if(a==='kapsave'){const k=A.kaps[+b.dataset.i],inp=$('wa'+b.dataset.i);if(!k||!inp)return;
+  const raw=inp.value.trim(),d=raw.replace(/\D/g,'');
+  if(raw&&(d.length<9||d.length>15))return toast('Nomor WhatsApp tidak valid. Contoh: 081234567890');
+  b.disabled=true;b.textContent='Menyimpan...';
+  const{data,error}=await sb.rpc('owner_set_kapster_wa',{p_pin:A.pin,p_name:k.name,p_wa:raw});
+  if(error){b.disabled=false;b.textContent='Simpan';return toast(error.code==='PGRST202'||/could not find|schema cache/i.test(error.message||'')?'Fungsi belum ada. Jalankan migrasi-booking-v5.sql di Supabase SQL Editor.':'Gagal menyimpan: '+(error.message||'periksa koneksi'))}
+  k.wa=data||'';renderTab();return toast(k.wa?'Nomor '+cap(k.name)+' tersimpan':'Nomor '+cap(k.name)+' dihapus')}
+ if(a==='rf'){await Promise.all([loadBookings(),loadKaps()]);return toast('Data booking diperbarui')}
+ if(a==='st'){if(v==='batal'&&!confirm('Batalkan booking ini? Jamnya akan kembali kosong.'))return;
+  b.disabled=true;const{error}=await sb.rpc('owner_set_booking_status',{p_pin:A.pin,p_id:+b.dataset.id,p_status:v});
+  if(error){b.disabled=false;return toast('Gagal mengubah status'+(/duplicate|unique/i.test(error.message||'')?': jam itu sudah terisi booking lain':''))}
+  return loadBookings()}
+ if(a==='copymon'){const m=A.D.schedule[1];for(let d=0;d<7;d++)A.D.schedule[d]={open:m.open,close:m.close,closed:A.D.schedule[d].closed};dirty();return renderTab()}
+ if(a==='addoff'){const x=$('offd').value;if(!x)return toast('Pilih tanggalnya dulu');if(!A.D.closed_dates.includes(x))A.D.closed_dates.push(x);$('offd').value='';$('offs').innerHTML=offsHtml();return dirty()}
+ if(a==='deloff'){A.D.closed_dates=A.D.closed_dates.filter(x=>x!==v);$('offs').innerHTML=offsHtml();return dirty()}
+ if(a==='wk'){const c=A.D.schedule[v];c.closed=!c.closed;dirty();return renderTab()}
+ if(a==='phdel'){A.D.photos.splice(+v,1);$('phs').innerHTML=photosHtml();return dirty()}
+ if(a==='phcover'){const [x]=A.D.photos.splice(+v,1);A.D.photos.unshift(x);$('phs').innerHTML=photosHtml();return dirty()}
+ if(a==='phurl'){const u=$('pu').value.trim();if(!/^https:\/\//i.test(u))return toast('Link foto harus diawali https://');if(A.D.photos.length>=8)return toast('Maksimal 8 foto');A.D.photos.push(u);$('pu').value='';$('phs').innerHTML=photosHtml();return dirty()}
+ if(a==='delo'){if(!confirm('Hapus lokasi "'+A.D.name+'"?'))return;
+  const del=async w=>sb.rpc('owner_delete_outlet',{p_pin:A.pin,p_id:A.D.id,p_with_bookings:w});
+  let{error}=await del(false);
+  if(error&&/riwayat/i.test(error.message||'')){
+   if(!confirm('Lokasi ini punya riwayat booking.\n\nHapus lokasi BESERTA SEMUA booking-nya? Tindakan ini tidak bisa dibatalkan.'))return;
+   ({error}=await del(true))}
+  if(error)return toast(error.code==='PGRST202'||/could not find|schema cache/i.test(error.message||'')?'Fungsi hapus belum ada di database. Jalankan migrasi-booking-v3.sql (versi terbaru) di Supabase SQL Editor, lalu coba lagi.':'Gagal menghapus: '+(error.message||'kesalahan tidak diketahui'));
+  await loadOutlets();if(!A.outlets.length)A.dirty=true;renderTab();loadBookings();return toast('Lokasi dihapus')}
+ if(a==='search')return geoSearch();
+ if(a==='pick'){const r=A.res[+b.dataset.i];setPoint(r.lat,r.lon,true);if(!$('ad').value.trim()){$('ad').value=A.D.address=r.display_name}$('qr').innerHTML='';return}
+ if(a==='gps'){if(!navigator.geolocation)return toast('Perangkat ini tidak mendukung lokasi');
+  return navigator.geolocation.getCurrentPosition(p=>setPoint(p.coords.latitude,p.coords.longitude,true),()=>toast('Lokasi tidak diizinkan. Izinkan akses lokasi di browser, atau geser pin manual.'),{enableHighAccuracy:true,timeout:15000})}
+ if(a==='rev'){if($('ad').value.trim()&&!confirm('Alamat sekarang akan diganti dengan alamat dari titik peta. Lanjut?'))return;
+  try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=id&lat=${A.D.lat}&lon=${A.D.lng}`);const j=await r.json();
+   if(j.display_name){$('ad').value=A.D.address=j.display_name;dirty()}else toast('Alamat tidak ditemukan untuk titik ini')}catch(x){toast('Gagal mengambil alamat. Periksa koneksi.')}return}
+ if(a==='save')return save()});
+const onField=e=>{const t=e.target;if(!$('tab').contains(t)&&t.id!=='osel')return;
+ const row=t.closest('[data-day]');
+ if(row){const c=A.D.schedule[row.dataset.day],f=t.dataset.f;
+  if(f==='open'){c.closed=!t.checked;row.classList.toggle('closed',c.closed);row.querySelectorAll('input[type=time]').forEach(i=>i.disabled=c.closed)}
+  if(f==='ot')c.open=t.value;if(f==='ct')c.close=t.value;return dirty()}
+ if(t.id==='slotm'){A.D.slot_minutes=+t.value;return dirty()}
+ if(t.id==='maxd'){A.D.max_days=+t.value;return dirty()}
+ if(t.id==='nm'){A.D.name=t.value;return dirty()}
+ if(t.id==='ad'){A.D.address=t.value;return dirty()}
+ if(t.id==='act'){A.D.active=t.checked;return dirty()}
+ if(t.id==='lat'||t.id==='lng'){const la=parseFloat($('lat').value),ln=parseFloat($('lng').value);if(isFinite(la)&&isFinite(ln)&&Math.abs(la)<=90&&Math.abs(ln)<=180)setPoint(la,ln,true);return}
+ if(t.id==='murl'){A.D.maps_url=t.value.trim();const c=parseCoords(t.value),n=$('mnote');
+  if(c){setPoint(c[0],c[1],true);n.textContent='Titik pin ikut dipindah sesuai link.'}
+  else n.textContent=/^https?:\/\//i.test(A.D.maps_url)?'Link tersimpan untuk tombol Petunjuk arah. Pastikan pin di peta di atas juga sudah tepat.':(A.D.maps_url?'Link harus diawali https://':'');
+  if($('test'))$('test').href=mapUrl();return dirty()}};
+document.addEventListener('input',onField);document.addEventListener('change',onField);
+function shrink(f){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),im=new Image();
+ im.onload=()=>{const m=1000,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.72))};
+ im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('x'))};im.src=u})}
+document.addEventListener('change',async e=>{if(e.target.id!=='pf')return;
+ const fs=[...e.target.files];e.target.value='';let bad=0;
+ for(const f of fs){if(A.D.photos.length>=8){toast('Maksimal 8 foto');break}
+  try{A.D.photos.push(await shrink(f))}catch(x){bad++}}
+ $('phs').innerHTML=photosHtml();dirty();if(bad)toast(bad+' foto tidak bisa dibaca')});
+$('osel').addEventListener('change',async e=>{
+ if(A.dirty&&!confirm('Perubahan belum disimpan akan hilang. Pindah lokasi?')){paintOutletSel();return}
+ setDraft(A.outlets.find(o=>o.id==e.target.value));paintOutletSel();renderTab()});
+setInterval(()=>{if(A.pin&&A.tab==='book'&&!document.hidden)loadBookings()},60000);
+
+(async()=>{let p='';try{p=sessionStorage.getItem('gc_pin')||''}catch(e){}
+ if(p){const m=await login(p);if(!m)return;try{sessionStorage.removeItem('gc_pin')}catch(e){}}
+ $('login').style.display='';$('pin').focus()})();
+</script></body></html>
