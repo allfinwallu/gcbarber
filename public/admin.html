@@ -140,7 +140,7 @@ const longDate=s=>{const d=parseD(s);return DAYS[d.getDay()]+', '+d.getDate()+' 
 const ORDER=[1,2,3,4,5,6,0];
 const A={pin:'',outlets:[],D:null,tab:'book',filter:'today',bks:[],dirty:false,map:null,mk:null,res:[]};
 const pin=()=>L.divIcon({className:'',html:'<div class="pin"><span>✂</span></div>',iconSize:[34,34],iconAnchor:[17,34]});
-let tt;const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',3600)};
+let tt;const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',m.length>60?8000:3600)};
 
 /* ---------- login ---------- */
 async function login(p){
@@ -280,8 +280,12 @@ async function save(){
  const op=open.length?open.map(d=>D.schedule[d].open).sort()[0]:'10:00',cl=open.length?open.map(d=>D.schedule[d].close).sort().slice(-1)[0]:'21:00';
  const{data,error}=await sb.rpc('owner_save_outlet',{p_pin:A.pin,p_data:{...D,open_time:op,close_time:cl}});
  $('save').textContent='Simpan';
- if(error){$('save').disabled=false;return toast(error.message&&/PIN|wajib|valid|ditemukan|Foto/i.test(error.message)?error.message:'Gagal menyimpan. Pastikan migrasi-booking-v2.sql sudah dijalankan.')}
- await loadOutlets(data);await loadBookings();renderTab();
+ if(error){$('save').disabled=false;return toast(error.message&&/PIN|wajib|valid|ditemukan|Foto/i.test(error.message)?error.message:/photos|column|42703/i.test((error.message||'')+(error.code||''))?'Database belum siap untuk foto. Jalankan migrasi-booking-v3.sql di Supabase SQL Editor, lalu Simpan lagi.':'Gagal menyimpan: '+(error.message||'periksa koneksi dan migrasi v2/v3 di Supabase'))}
+ const sent=[...D.photos];
+ await loadOutlets(data);await loadBookings();
+ const got=((A.outlets.find(x=>x.id==data)||{}).photos||[]).length;
+ if(sent.length&&got!==sent.length){A.D.photos=sent;A.dirty=true;renderTab();return toast('Foto belum tersimpan di database. Jalankan migrasi-booking-v3.sql di Supabase SQL Editor, lalu tekan Simpan lagi.')}
+ renderTab();
  const n=A.bks.filter(b=>b.date>=today()&&(b.outlet_id==data)&&outside(b)).length;
  toast(n?`Tersimpan. Ada ${n} booking aktif di luar jam buka baru, cek tab Booking.`:'Tersimpan. Perubahan langsung berlaku di halaman booking.')}
 
@@ -304,10 +308,14 @@ document.addEventListener('click',async e=>{
  if(a==='phdel'){A.D.photos.splice(+v,1);$('phs').innerHTML=photosHtml();return dirty()}
  if(a==='phcover'){const [x]=A.D.photos.splice(+v,1);A.D.photos.unshift(x);$('phs').innerHTML=photosHtml();return dirty()}
  if(a==='phurl'){const u=$('pu').value.trim();if(!/^https:\/\//i.test(u))return toast('Link foto harus diawali https://');if(A.D.photos.length>=8)return toast('Maksimal 8 foto');A.D.photos.push(u);$('pu').value='';$('phs').innerHTML=photosHtml();return dirty()}
- if(a==='delo'){if(!confirm('Hapus lokasi "'+A.D.name+'"? Tindakan ini tidak bisa dibatalkan.'))return;
-  const{error}=await sb.rpc('owner_delete_outlet',{p_pin:A.pin,p_id:A.D.id});
-  if(error)return toast(/riwayat/i.test(error.message||'')?'Lokasi ini punya riwayat booking sehingga tidak bisa dihapus. Matikan "Tampilkan lokasi ini" lalu Simpan untuk menyembunyikannya.':'Gagal menghapus lokasi');
-  await loadOutlets();if(!A.outlets.length)A.dirty=true;renderTab();return toast('Lokasi dihapus')}
+ if(a==='delo'){if(!confirm('Hapus lokasi "'+A.D.name+'"?'))return;
+  const del=async w=>sb.rpc('owner_delete_outlet',{p_pin:A.pin,p_id:A.D.id,p_with_bookings:w});
+  let{error}=await del(false);
+  if(error&&/riwayat/i.test(error.message||'')){
+   if(!confirm('Lokasi ini punya riwayat booking.\n\nHapus lokasi BESERTA SEMUA booking-nya? Tindakan ini tidak bisa dibatalkan.'))return;
+   ({error}=await del(true))}
+  if(error)return toast(error.code==='PGRST202'||/could not find|schema cache/i.test(error.message||'')?'Fungsi hapus belum ada di database. Jalankan migrasi-booking-v3.sql (versi terbaru) di Supabase SQL Editor, lalu coba lagi.':'Gagal menghapus: '+(error.message||'kesalahan tidak diketahui'));
+  await loadOutlets();if(!A.outlets.length)A.dirty=true;renderTab();loadBookings();return toast('Lokasi dihapus')}
  if(a==='search')return geoSearch();
  if(a==='pick'){const r=A.res[+b.dataset.i];setPoint(r.lat,r.lon,true);if(!$('ad').value.trim()){$('ad').value=A.D.address=r.display_name}$('qr').innerHTML='';return}
  if(a==='gps'){if(!navigator.geolocation)return toast('Perangkat ini tidak mendukung lokasi');
