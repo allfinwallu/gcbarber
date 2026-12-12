@@ -238,7 +238,7 @@ input:focus{border-color:var(--brass);outline:none}
 <script>
 // Database SAMA dengan aplikasi kasir (kunci anon memang publik; keamanan diatur RLS dan fungsi di server)
 const sb=supabase.createClient('https://vezwrqepspisxeinyffi.supabase.co','sb_publishable_A52DUTcMdtX5wYJkBk3j1A_mCroxKK8');
-const S={view:'flow',my:[],queue:null,qFor:null,outlets:[],services:[],emps:[],outlet:null,service:null,emp:null,date:'',time:'',name:'',phone:'',taken:[],wa:'',i:0,done:null};
+const S={view:'flow',my:[],queue:null,walk:null,qFor:null,outlets:[],services:[],emps:[],outlet:null,service:null,emp:null,date:'',time:'',name:'',phone:'',taken:[],wa:'',i:0,done:null};
 const DAYS=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'],DS=['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
 const MON=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'],MS=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 const $=id=>document.getElementById(id);
@@ -256,7 +256,9 @@ const dirUrl=o=>/^https?:\/\//i.test(o.maps_url||'')?o.maps_url:`https://www.goo
 const err=m=>{$('err').textContent=m};
 const intl=v=>{const n=String(v||'').replace(/\D/g,'');return n.startsWith('0')?'62'+n.slice(1):n.startsWith('8')?'62'+n:n};
 const qOf=name=>Array.isArray(S.queue)?(S.queue.find(x=>x.employee===name)||{total:0}).total:null;
-const qTxt=name=>{const n=qOf(name);return n==null?(S.queue==='na'?'Antrian belum tersedia':'Memuat antrian...'):n?`Antrian hari ini: ${n} orang`:'Belum ada antrian hari ini'};
+const wOf=name=>{if(!Array.isArray(S.walk))return 0;const k=String(name||'').toLowerCase();return S.walk.filter(x=>x.employee===k||x.employee==='').reduce((a,x)=>a+x.waiting+x.serving,0)};
+const wTxt=name=>{const n=wOf(name);return n?` · Walk-in di toko: ${n} orang`:''};
+const qTxt=name=>{const n=qOf(name);return (n==null?(S.queue==='na'?'Antrian belum tersedia':'Memuat antrian...'):n?`Antrian hari ini: ${n} orang`:'Belum ada antrian hari ini')+wTxt(name)};
 const WA_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.3-.15-1.263-.465-2.403-1.485-.888-.795-1.484-1.77-1.66-2.07-.174-.3-.019-.465.13-.615.136-.135.301-.345.451-.52.146-.181.194-.301.297-.497.1-.21.05-.375-.025-.525-.075-.15-.67-1.62-.915-2.22-.24-.58-.487-.5-.67-.51-.172-.008-.371-.01-.57-.01-.2 0-.523.074-.797.359-.273.3-1.045 1.02-1.045 2.475s1.07 2.865 1.219 3.075c.149.195 2.105 3.195 5.1 4.485.714.3 1.27.48 1.704.629.714.227 1.365.195 1.88.121.574-.091 1.767-.721 2.016-1.426.255-.705.255-1.29.18-1.425-.074-.135-.27-.21-.57-.345m-5.446 7.443h-.016c-1.77 0-3.524-.48-5.055-1.38l-.36-.214-3.75.975 1.005-3.645-.239-.375c-.99-1.576-1.516-3.391-1.516-5.26 0-5.445 4.455-9.885 9.942-9.885 2.654 0 5.145 1.035 7.021 2.91 1.875 1.859 2.909 4.35 2.909 6.99-.004 5.444-4.46 9.885-9.935 9.885M20.52 3.449C18.24 1.245 15.24 0 12.045 0 5.463 0 .104 5.334.101 11.893c0 2.096.549 4.14 1.595 5.945L0 24l6.335-1.652c1.746.943 3.71 1.444 5.71 1.447h.006c6.585 0 11.946-5.336 11.949-11.896 0-3.176-1.24-6.165-3.495-8.411"/></svg>';
 function sendUI(mode,c){const el=$('snd');
  if(!mode){el.classList.remove('open','fin');return}
@@ -316,14 +318,21 @@ function hero(){const o=S.outlet||(S.outlets.length===1?S.outlets[0]:null),st=o&
  const ph=phs(o);
  $('hero').innerHTML=`<div class="pole"></div>${ph.length?`<button class="cover" style="${bg(ph[0])}" data-a="photo" data-v="0" aria-label="Lihat foto barber">${ph.length>1?`<span>${ph.length} foto</span>`:''}</button>`:''}<div class="hb"><div class="logo">GC</div><div><h1>${esc(o?o.name:'GC Barber')}</h1><p class="addr">${o?esc(o.address||'Alamat belum diisi'):'Booking online tanpa antre'}</p></div></div>`+
  (o?`<div class="hrow"><span class="pill ${st.cls}">${st.t}</span><button class="lnk" data-a="sheet">Lokasi dan jam buka</button></div>
- <div class="tiles"><div class="tile"><span>Jam sekarang</span><b id="clk">--:--</b><small id="cdt"></small></div><div class="tile"><span>Antrian hari ini</span><b id="qn">-</b><small id="qd">Memuat...</small></div></div>`:'<div style="height:12px"></div>');
+ <div class="tiles"><div class="tile"><span>Jam sekarang</span><b id="clk">--:--</b><small id="cdt"></small></div><div class="tile"><span>Antrian hari ini</span><b id="qn">-</b><small id="qd">Memuat...</small></div><div class="tile" id="wtile" style="grid-column:1/-1;display:none"><span>Walk-in di toko sekarang</span><b id="wn">0</b><small id="wd"></small></div></div>`:'<div style="height:12px"></div>');
  tick();paintQueue();if(o&&S.qFor!==o.id)loadQueue(o)}
 function tick(){const c=$('clk');if(!c)return;const n=new Date();c.textContent=pad(n.getHours())+':'+pad(n.getMinutes());$('cdt').textContent=DAYS[n.getDay()]+', '+n.getDate()+' '+MS[n.getMonth()]}
-async function loadQueue(o){S.qFor=o.id;const{data,error}=await sb.rpc('queue_info',{p_outlet:o.id});
+async function loadQueue(o){S.qFor=o.id;loadWalk();const{data,error}=await sb.rpc('queue_info',{p_outlet:o.id});
  S.queue=error?'na':(data||[]).map(x=>({employee:x.employee,total:Number(x.total)}));paintQueue()}
 function paintBits(){document.querySelectorAll('[data-q]').forEach(el=>{el.textContent=qTxt(el.dataset.q)});
  document.querySelectorAll('[data-qn]').forEach(el=>{const n=qOf(el.dataset.qn);el.textContent=n==null?'...':n+' orang hari ini'})}
-function paintQueue(){paintBits();const n=$('qn'),d=$('qd');if(!n)return;const q=S.queue;
+function paintWalk(){const t=$('wtile');if(!t)return;const w=S.walk;
+ if(!Array.isArray(w)){t.style.display='none';return}
+ const wait=w.reduce((a,x)=>a+x.waiting,0),srv=w.reduce((a,x)=>a+x.serving,0);
+ t.style.display='block';$('wn').innerHTML=`${wait+srv} <small>orang</small>`;
+ $('wd').textContent=wait+srv?`${wait} menunggu, ${srv} sedang dicukur. Jam bisa lebih lama dari biasanya.`:'Tidak ada pelanggan walk-in, toko lega'}
+async function loadWalk(){const{data,error}=await sb.rpc('walkin_info');
+ S.walk=error?'na':(data||[]).map(x=>({employee:String(x.employee||'').toLowerCase(),waiting:Number(x.waiting),serving:Number(x.serving)}));paintWalk();paintBits()}
+function paintQueue(){paintBits();paintWalk();const n=$('qn'),d=$('qd');if(!n)return;const q=S.queue;
  if(q==null){n.textContent='-';d.textContent='Memuat...';return}
  if(q==='na'){n.textContent='-';d.textContent='Belum tersedia';return}
  const t=q.reduce((a,x)=>a+x.total,0);n.innerHTML=`${t} <small>orang</small>`;
@@ -535,7 +544,7 @@ $('nx').onclick=async()=>{const k=flow()[S.i];
 document.addEventListener('input',e=>{if(e.target.id==='nm'){S.name=e.target.value;saveState()}if(e.target.id==='hp'){S.phone=e.target.value;saveState()}});
 setInterval(()=>{if(S.view==='my'&&!document.hidden)refreshMy()},60000);
 setInterval(tick,15000);
-setInterval(()=>{const o=S.outlet||(S.outlets.length===1?S.outlets[0]:null);if(o&&!document.hidden){loadQueue(o);hero()}},60000);
+setInterval(()=>{const o=S.outlet||(S.outlets.length===1?S.outlets[0]:null);if(o&&!document.hidden){loadQueue(o);hero()}},30000);
 async function loadEmps(){
  const r=await sb.rpc('booking_kapsters');
  if(!r.error&&Array.isArray(r.data))return r.data.map(e=>({name:e.name,wa:intl(e.wa)}));
