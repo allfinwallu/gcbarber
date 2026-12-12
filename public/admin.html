@@ -66,6 +66,17 @@ input:focus,select:focus,textarea:focus{border-color:var(--brass);outline:none}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .chk{display:flex;align-items:center;gap:10px;margin-top:14px;color:var(--cream);font-size:15px}.chk input{width:20px;height:20px}
 
+/* libur rutin + foto */
+.dchips{display:flex;gap:6px;flex-wrap:wrap}
+.dchips button{flex:1;min-width:58px;padding:10px 4px;border-radius:12px;border:1.5px solid var(--line);background:var(--ink);font-weight:700}
+.dchips button.on{background:#3a201e;border-color:var(--bad);color:var(--bad)}
+.ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:10px 0}
+.ph div{position:relative;aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:var(--ink);border:1px solid var(--line)}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph .x{position:absolute;top:5px;right:5px;width:28px;height:28px;border-radius:50%;border:0;background:#000a;color:#fff;font-size:13px}
+.ph .cv{position:absolute;left:5px;bottom:5px;font-size:11.5px;border:0;border-radius:99px;padding:3px 9px;background:#000a;color:var(--cream)}
+.ph .cv.is{background:var(--brass);color:var(--ink);font-weight:700}
+.danger{border-color:#5a2a26}.btn.dg{background:#3a201e;color:var(--bad);border:1px solid #5a2a26}
 /* booking */
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
@@ -144,12 +155,12 @@ $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')$('lgo').click()});
 
 /* ---------- data ---------- */
 const defSched=(a,b)=>{const s={};for(let d=0;d<7;d++)s[d]={open:a,close:b,closed:false};return s};
-const blank=()=>({id:null,name:'GC Barber',address:'',lat:-6.2088,lng:106.8456,active:true,schedule:defSched('10:00','21:00'),slot_minutes:30,closed_dates:[],max_days:30,maps_url:''});
+const blank=()=>({id:null,name:'GC Barber',address:'',lat:-6.2088,lng:106.8456,active:true,schedule:defSched('10:00','21:00'),slot_minutes:30,closed_dates:[],max_days:30,maps_url:'',photos:[]});
 function setDraft(o){
  if(!o)A.D=blank();else{
   const sc=defSched(o.open_time||'10:00',o.close_time||'21:00');
   if(o.schedule)for(let d=0;d<7;d++)if(o.schedule[d])sc[d]={open:o.schedule[d].open,close:o.schedule[d].close,closed:!!o.schedule[d].closed};
-  A.D={id:o.id,name:o.name,address:o.address||'',lat:o.lat,lng:o.lng,active:o.active,schedule:sc,slot_minutes:o.slot_minutes||30,closed_dates:[...(o.closed_dates||[])],max_days:o.max_days||30,maps_url:o.maps_url||''}}
+  A.D={id:o.id,name:o.name,address:o.address||'',lat:o.lat,lng:o.lng,active:o.active,schedule:sc,slot_minutes:o.slot_minutes||30,closed_dates:[...(o.closed_dates||[])],max_days:o.max_days||30,maps_url:o.maps_url||'',photos:[...(o.photos||[])]}}
  A.dirty=false}
 async function loadOutlets(sel){
  const{data,error}=await sb.rpc('owner_list_outlets',{p_pin:A.pin});if(error)throw error;
@@ -201,7 +212,9 @@ function renderBook(){
 
 /* ---------- jam buka ---------- */
 function hoursHtml(){const D=A.D;
- return `<div class="card"><h2>Jam buka tiap hari</h2><p class="hint">Geser tombol untuk buka atau tutup. Pelanggan hanya bisa booking di jam ini.</p>`+
+ return `<div class="card"><h2>Libur rutin tiap minggu</h2><p class="hint">Pilih hari barber libur setiap minggu. Hari yang merah tidak bisa dibooking.</p>
+ <div class="dchips">${ORDER.map(d=>`<button data-act="wk" data-v="${d}" class="${D.schedule[d].closed?'on':''}" aria-pressed="${D.schedule[d].closed}">${DAYS[d].slice(0,3)}</button>`).join('')}</div></div>
+ <div class="card"><h2>Jam buka tiap hari</h2><p class="hint">Geser tombol untuk buka atau tutup. Pelanggan hanya bisa booking di jam ini.</p>`+
  ORDER.map(d=>{const c=D.schedule[d];return `<div class="hr ${c.closed?'closed':''}" data-day="${d}"><label class="sw"><input type="checkbox" data-f="open" aria-label="Buka hari ${DAYS[d]}" ${c.closed?'':'checked'}><span></span></label><b class="dn">${DAYS[d]}</b><div class="tm"><input type="time" data-f="ot" value="${c.open}" ${c.closed?'disabled':''} aria-label="Jam buka ${DAYS[d]}"><em>sampai</em><input type="time" data-f="ct" value="${c.close}" ${c.closed?'disabled':''} aria-label="Jam tutup ${DAYS[d]}"></div></div>`}).join('')+
  `<div style="margin-top:12px"><button class="btn g s" data-act="copymon">Samakan semua hari dengan jam hari Senin</button></div></div>
  <div class="card"><h2>Aturan booking</h2>
@@ -224,7 +237,14 @@ function locHtml(){const D=A.D;
  <div class="two"><div><label for="lat">Lintang (lat)</label><input id="lat" type="number" step="any" value="${D.lat}"></div><div><label for="lng">Bujur (lng)</label><input id="lng" type="number" step="any" value="${D.lng}"></div></div></div>
  <div class="card"><h2>Link Google Maps (opsional)</h2><p class="hint">Buka Google Maps, cari barber kamu, tekan Bagikan lalu salin link. Tempel di sini. Tombol Petunjuk arah milik pelanggan akan membuka link ini. Kalau dikosongkan, dipakai titik pin di atas.</p>
  <input id="murl" type="text" placeholder="https://maps.app.goo.gl/..." value="${esc(D.maps_url)}"><p class="hint" id="mnote" style="margin:8px 2px 0"></p>
- <div style="margin-top:8px"><a class="btn g s" id="test" target="_blank" rel="noopener" href="${esc(mapUrl())}">Uji tombol Petunjuk arah</a></div></div>`}
+ <div style="margin-top:8px"><a class="btn g s" id="test" target="_blank" rel="noopener" href="${esc(mapUrl())}">Uji tombol Petunjuk arah</a></div></div>
+ <div class="card"><h2>Foto barber</h2><p class="hint">Foto pertama jadi sampul di halaman booking. Maksimal 8 foto. Foto dari galeri HP otomatis dikecilkan.</p>
+ <div id="phs">${photosHtml()}</div>
+ <div class="row"><label class="btn g s" style="margin:0">Pilih foto dari galeri<input id="pf" type="file" accept="image/*" multiple hidden></label></div>
+ <label for="pu">Atau tempel link foto (https://...)</label><div class="row"><input id="pu" type="text" class="grow" placeholder="https://..."><button class="btn g s" data-act="phurl">Tambah</button></div>
+ <p class="hint" style="margin-top:8px">Foto dari Google Maps tidak bisa ditarik otomatis. Cara paling mudah: simpan fotonya dari Google Maps ke HP, lalu pilih dari galeri di sini.</p></div>
+ ${A.D.id?`<div class="card danger"><h2>Hapus lokasi</h2><p class="hint">Menghapus lokasi ini dari sistem. Kalau sudah ada riwayat booking, lokasi tidak bisa dihapus. Matikan "Tampilkan lokasi ini di halaman booking" untuk menyembunyikannya.</p><button class="btn dg s" data-act="delo">Hapus lokasi ini</button></div>`:''}`}
+const photosHtml=()=>(A.D.photos.length?`<div class="ph">${A.D.photos.map((u,i)=>`<div><img src="${esc(u)}" alt="Foto ${i+1}"><button class="x" data-act="phdel" data-v="${i}" aria-label="Hapus foto ${i+1}">✕</button><button class="cv ${i?'':'is'}" ${i?`data-act="phcover" data-v="${i}"`:'disabled'}>${i?'Jadikan sampul':'Sampul'}</button></div>`).join('')}</div>`:'<p class="hint">Belum ada foto.</p>');
 const mapUrl=()=>/^https?:\/\//i.test(A.D.maps_url||'')?A.D.maps_url:`https://www.google.com/maps/search/?api=1&query=${A.D.lat},${A.D.lng}`;
 function initLoc(){const D=A.D,el=$('amap');
  if(!window.L){el.innerHTML='<p class="hint" style="padding:14px">Peta tidak bisa dimuat. Isi lintang dan bujur manual.</p>';return}
@@ -260,7 +280,7 @@ async function save(){
  const op=open.length?open.map(d=>D.schedule[d].open).sort()[0]:'10:00',cl=open.length?open.map(d=>D.schedule[d].close).sort().slice(-1)[0]:'21:00';
  const{data,error}=await sb.rpc('owner_save_outlet',{p_pin:A.pin,p_data:{...D,open_time:op,close_time:cl}});
  $('save').textContent='Simpan';
- if(error){$('save').disabled=false;return toast(error.message&&/PIN|wajib|valid|ditemukan/i.test(error.message)?error.message:'Gagal menyimpan. Pastikan migrasi-booking-v2.sql sudah dijalankan.')}
+ if(error){$('save').disabled=false;return toast(error.message&&/PIN|wajib|valid|ditemukan|Foto/i.test(error.message)?error.message:'Gagal menyimpan. Pastikan migrasi-booking-v2.sql sudah dijalankan.')}
  await loadOutlets(data);await loadBookings();renderTab();
  const n=A.bks.filter(b=>b.date>=today()&&(b.outlet_id==data)&&outside(b)).length;
  toast(n?`Tersimpan. Ada ${n} booking aktif di luar jam buka baru, cek tab Booking.`:'Tersimpan. Perubahan langsung berlaku di halaman booking.')}
@@ -280,6 +300,14 @@ document.addEventListener('click',async e=>{
  if(a==='copymon'){const m=A.D.schedule[1];for(let d=0;d<7;d++)A.D.schedule[d]={open:m.open,close:m.close,closed:A.D.schedule[d].closed};dirty();return renderTab()}
  if(a==='addoff'){const x=$('offd').value;if(!x)return toast('Pilih tanggalnya dulu');if(!A.D.closed_dates.includes(x))A.D.closed_dates.push(x);$('offd').value='';$('offs').innerHTML=offsHtml();return dirty()}
  if(a==='deloff'){A.D.closed_dates=A.D.closed_dates.filter(x=>x!==v);$('offs').innerHTML=offsHtml();return dirty()}
+ if(a==='wk'){const c=A.D.schedule[v];c.closed=!c.closed;dirty();return renderTab()}
+ if(a==='phdel'){A.D.photos.splice(+v,1);$('phs').innerHTML=photosHtml();return dirty()}
+ if(a==='phcover'){const [x]=A.D.photos.splice(+v,1);A.D.photos.unshift(x);$('phs').innerHTML=photosHtml();return dirty()}
+ if(a==='phurl'){const u=$('pu').value.trim();if(!/^https:\/\//i.test(u))return toast('Link foto harus diawali https://');if(A.D.photos.length>=8)return toast('Maksimal 8 foto');A.D.photos.push(u);$('pu').value='';$('phs').innerHTML=photosHtml();return dirty()}
+ if(a==='delo'){if(!confirm('Hapus lokasi "'+A.D.name+'"? Tindakan ini tidak bisa dibatalkan.'))return;
+  const{error}=await sb.rpc('owner_delete_outlet',{p_pin:A.pin,p_id:A.D.id});
+  if(error)return toast(/riwayat/i.test(error.message||'')?'Lokasi ini punya riwayat booking sehingga tidak bisa dihapus. Matikan "Tampilkan lokasi ini" lalu Simpan untuk menyembunyikannya.':'Gagal menghapus lokasi');
+  await loadOutlets();if(!A.outlets.length)A.dirty=true;renderTab();return toast('Lokasi dihapus')}
  if(a==='search')return geoSearch();
  if(a==='pick'){const r=A.res[+b.dataset.i];setPoint(r.lat,r.lon,true);if(!$('ad').value.trim()){$('ad').value=A.D.address=r.display_name}$('qr').innerHTML='';return}
  if(a==='gps'){if(!navigator.geolocation)return toast('Perangkat ini tidak mendukung lokasi');
@@ -304,6 +332,15 @@ const onField=e=>{const t=e.target;if(!$('tab').contains(t)&&t.id!=='osel')retur
   else n.textContent=/^https?:\/\//i.test(A.D.maps_url)?'Link tersimpan untuk tombol Petunjuk arah. Pastikan pin di peta di atas juga sudah tepat.':(A.D.maps_url?'Link harus diawali https://':'');
   if($('test'))$('test').href=mapUrl();return dirty()}};
 document.addEventListener('input',onField);document.addEventListener('change',onField);
+function shrink(f){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),im=new Image();
+ im.onload=()=>{const m=1000,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.72))};
+ im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('x'))};im.src=u})}
+document.addEventListener('change',async e=>{if(e.target.id!=='pf')return;
+ const fs=[...e.target.files];e.target.value='';let bad=0;
+ for(const f of fs){if(A.D.photos.length>=8){toast('Maksimal 8 foto');break}
+  try{A.D.photos.push(await shrink(f))}catch(x){bad++}}
+ $('phs').innerHTML=photosHtml();dirty();if(bad)toast(bad+' foto tidak bisa dibaca')});
 $('osel').addEventListener('change',async e=>{
  if(A.dirty&&!confirm('Perubahan belum disimpan akan hilang. Pindah lokasi?')){paintOutletSel();return}
  setDraft(A.outlets.find(o=>o.id==e.target.value));paintOutletSel();renderTab()});
