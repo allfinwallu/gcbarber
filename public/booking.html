@@ -129,6 +129,63 @@ input:focus{border-color:var(--brass);outline:none}
 .ticket .sum{border:0;padding:0;margin:0;background:none}
 .stack{display:grid;gap:8px}
 .stack .btn{flex:none}
+/* kirim ke kapster */
+.snd{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 32%,#33260f 0,#16110e 68%)}
+.snd.open{display:flex;animation:fi .25s ease both}
+@keyframes fi{from{opacity:0}to{opacity:1}}
+.snd-in{text-align:center;max-width:340px;width:100%}
+.route{display:flex;align-items:center;justify-content:center;margin-bottom:28px}
+.node{position:relative;flex:none;width:68px;height:68px;border-radius:50%;display:grid;place-items:center;font-family:var(--slab);font-size:27px;background:var(--card);border:2px solid var(--line);color:var(--brass)}
+.node.k{border-color:var(--brass);background:#2b2216}
+.node.k:before{content:"";position:absolute;inset:-9px;border-radius:50%;border:2px solid var(--brass);opacity:0;animation:ping 1.6s ease-out infinite}
+@keyframes ping{0%{transform:scale(.8);opacity:.7}100%{transform:scale(1.25);opacity:0}}
+.wab{position:absolute;right:-6px;bottom:-4px;width:28px;height:28px;border-radius:50%;background:#25d366;display:grid;place-items:center;border:3px solid var(--ink)}
+.wab svg{width:15px;height:15px;fill:#fff}
+.trail{position:relative;width:92px;height:4px;margin:0 8px;background:repeating-linear-gradient(90deg,var(--line) 0 6px,transparent 6px 12px)}
+.trail i{position:absolute;top:-4px;left:-6px;width:12px;height:12px;border-radius:50%;background:var(--brass);box-shadow:0 0 12px var(--brass);opacity:0;animation:fly 1.3s ease-in-out infinite}
+.trail i:nth-child(2){animation-delay:.43s}.trail i:nth-child(3){animation-delay:.86s}
+@keyframes fly{0%{left:-6px;opacity:0}20%{opacity:1}80%{opacity:1}100%{left:86px;opacity:0}}
+.snd.fin .trail i{animation:none;opacity:0}
+.snd.fin .trail{background:var(--ok)}
+.snd.fin .node.k{border-color:var(--ok)}.snd.fin .node.k:before{border-color:var(--ok)}
+.snd h2{margin:0;font-family:var(--slab);font-weight:400;font-size:25px;line-height:1.2}
+.snd p{margin:8px 0 0;color:var(--mute);font-size:14.5px}
+.lbar{height:8px;width:170px;margin:22px auto 0;border-radius:99px;background:repeating-linear-gradient(-45deg,var(--red) 0 10px,var(--cream) 10px 20px,var(--blue) 20px 30px);background-size:42.43px 42.43px;animation:slide .7s linear infinite}
+@keyframes slide{to{background-position:42.43px 0}}
+.snd.fin .lbar{animation:none;background:var(--ok)}
+
+/* tiket + serah-terima ke kapster */
+.ticket{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.tick{position:relative}
+.tick svg{width:26px;height:26px;stroke:var(--ink);stroke-width:3.2;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:26;stroke-dashoffset:26;animation:draw .5s .35s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.hand{position:relative;display:flex;align-items:center;gap:14px;text-align:left;padding:14px;margin-bottom:12px;border-radius:18px;background:linear-gradient(135deg,#33260f,#211a14);border:1.5px solid var(--brass);overflow:hidden;animation:rise .5s .15s cubic-bezier(.2,.8,.2,1) both}
+.hand:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(201,162,75,.18) 50%,transparent 65%);transform:translateX(-100%);animation:shine 2.6s 1s ease-in-out 2}
+@keyframes shine{to{transform:translateX(100%)}}
+.hand .node{width:56px;height:56px;font-size:22px}
+.hand .node.k:before{animation-iteration-count:3}
+.hand .wab{width:24px;height:24px}.hand .wab svg{width:13px;height:13px}
+.hand .hg{min-width:0}
+.hand small{display:block;font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.8px}
+.hand b{display:block;font-family:var(--slab);font-weight:400;font-size:21px;line-height:1.2}
+.qp{display:inline-block;margin-top:4px;font-size:12.5px;background:#000a;border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--cream)}
+.steps{list-style:none;margin:0 0 14px;padding:0;text-align:left;animation:rise .5s .3s cubic-bezier(.2,.8,.2,1) both}
+.steps li{position:relative;display:flex;gap:12px;padding:0 0 14px}
+.steps li:not(:last-child):before{content:"";position:absolute;left:13px;top:28px;bottom:2px;width:2px;background:var(--line)}
+.steps li i{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:700;background:var(--card2);border:1.5px solid var(--line);color:var(--mute)}
+.steps li.dn i{background:var(--ok);border-color:var(--ok);color:var(--ink)}
+.steps li.now i{background:#25d366;border-color:#25d366;color:#06240f;animation:glow 1.6s infinite}
+@keyframes glow{0%{box-shadow:0 0 0 0 rgba(37,211,102,.55)}100%{box-shadow:0 0 0 10px rgba(37,211,102,0)}}
+.steps b{display:block;font-size:14.5px;font-weight:700;line-height:1.3;padding-top:3px}
+.steps small{display:block;color:var(--mute);font-size:13px}
+.steps li.now b{color:#6ee79a}
+.wabtn{display:flex;align-items:center;justify-content:center;gap:10px;padding:16px;border-radius:15px;background:#25d366;color:#06240f;font-weight:700;font-size:16.5px;text-decoration:none;box-shadow:0 6px 22px rgba(37,211,102,.28);animation:rise .5s .4s cubic-bezier(.2,.8,.2,1) both,wapulse 2s 1.2s infinite}
+.wabtn svg{width:24px;height:24px;fill:#06240f;flex:none}
+.wabtn.sent{background:var(--card2);color:var(--cream);border:1px solid var(--line);box-shadow:none;animation:none}
+.wabtn.sent svg{fill:#25d366}
+@keyframes wapulse{0%,100%{box-shadow:0 6px 22px rgba(37,211,102,.28)}50%{box-shadow:0 6px 30px rgba(37,211,102,.6)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.tick svg{stroke-dashoffset:0}.node.k:before{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <main>
@@ -141,6 +198,7 @@ input:focus{border-color:var(--brass);outline:none}
   <div class="chips" id="chips"></div>
   <div class="btns"><button class="bk" id="bk">Kembali</button><button class="nx" id="nx">Lanjut</button></div>
 </div></div>
+<div class="snd" id="snd" role="status" aria-live="polite"><div class="snd-in"><div class="route"><div class="node" id="sn1">G</div><div class="trail"><i></i><i></i><i></i></div><div class="node k" id="sn2">K<span class="wab" id="swb"></span></div></div><h2 id="sndt"></h2><p id="sndp"></p><div class="lbar"></div></div></div>
 <div class="lb" id="lb" data-a="lbx"><img id="lbi" alt="Foto barber"></div>
 <div class="sheet" id="sheet" data-a="close"><div class="sh" id="sh"></div></div>
 
@@ -165,6 +223,22 @@ const hm=m=>pad(m/60|0)+':'+pad(m%60);
 const longDate=s=>{const d=parseD(s);return DAYS[d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear()};
 const dirUrl=o=>/^https?:\/\//i.test(o.maps_url||'')?o.maps_url:`https://www.google.com/maps/search/?api=1&query=${o.lat},${o.lng}`;
 const err=m=>{$('err').textContent=m};
+const intl=v=>{const n=String(v||'').replace(/\D/g,'');return n.startsWith('0')?'62'+n.slice(1):n.startsWith('8')?'62'+n:n};
+const qOf=name=>Array.isArray(S.queue)?(S.queue.find(x=>x.employee===name)||{total:0}).total:null;
+const qTxt=name=>{const n=qOf(name);return n==null?(S.queue==='na'?'Antrian belum tersedia':'Memuat antrian...'):n?`Antrian hari ini: ${n} orang`:'Belum ada antrian hari ini'};
+const WA_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.3-.15-1.263-.465-2.403-1.485-.888-.795-1.484-1.77-1.66-2.07-.174-.3-.019-.465.13-.615.136-.135.301-.345.451-.52.146-.181.194-.301.297-.497.1-.21.05-.375-.025-.525-.075-.15-.67-1.62-.915-2.22-.24-.58-.487-.5-.67-.51-.172-.008-.371-.01-.57-.01-.2 0-.523.074-.797.359-.273.3-1.045 1.02-1.045 2.475s1.07 2.865 1.219 3.075c.149.195 2.105 3.195 5.1 4.485.714.3 1.27.48 1.704.629.714.227 1.365.195 1.88.121.574-.091 1.767-.721 2.016-1.426.255-.705.255-1.29.18-1.425-.074-.135-.27-.21-.57-.345m-5.446 7.443h-.016c-1.77 0-3.524-.48-5.055-1.38l-.36-.214-3.75.975 1.005-3.645-.239-.375c-.99-1.576-1.516-3.391-1.516-5.26 0-5.445 4.455-9.885 9.942-9.885 2.654 0 5.145 1.035 7.021 2.91 1.875 1.859 2.909 4.35 2.909 6.99-.004 5.444-4.46 9.885-9.935 9.885M20.52 3.449C18.24 1.245 15.24 0 12.045 0 5.463 0 .104 5.334.101 11.893c0 2.096.549 4.14 1.595 5.945L0 24l6.335-1.652c1.746.943 3.71 1.444 5.71 1.447h.006c6.585 0 11.946-5.336 11.949-11.896 0-3.176-1.24-6.165-3.495-8.411"/></svg>';
+function sendUI(mode){const el=$('snd');
+ if(!mode){el.classList.remove('open','fin');return}
+ const k=cap(S.emp||'Kapster'),wa=!!waTarget();
+ $('sn1').textContent=(S.name||'G').charAt(0).toUpperCase();
+ $('sn2').firstChild.textContent=k.charAt(0).toUpperCase();$('swb').innerHTML=wa?WA_SVG:'';$('swb').style.display=wa?'':'none';
+ el.classList.add('open');el.classList.toggle('fin',mode==='fin');
+ $('sndt').textContent=mode==='fin'?(wa?'Booking terkirim ke '+k:'Booking tersimpan'):(wa?'Mengirim ke '+k+'...':'Menyimpan booking...');
+ $('sndp').textContent=mode==='fin'?(wa?'Membuka WhatsApp '+k+'. Tinggal tekan kirim.':'Sampai ketemu di barber!'):'Jangan tutup halaman ini sebentar ya.'}
+const waTarget=()=>{const k=S.emps.find(e=>e.name===S.emp);return intl(k&&k.wa)||S.wa};
+function waUrl(){const o=S.outlet,d=S.done,to=waTarget();if(!to||!d)return'';
+ const msg=`Halo ${cap(S.emp)}, saya mau booking di ${o.name}.\nNo. booking: ${d.ref}\nLayanan: ${S.service.name}\nJadwal: ${longDate(S.date)} pukul ${S.time}\nAtas nama: ${S.name}\nNo. WA: ${S.phone}`;
+ return`https://wa.me/${to}?text=${encodeURIComponent(msg)}`}
 const phs=o=>(o&&o.photos||[]).filter(u=>/^(https:\/\/|data:image\/)/i.test(u));
 const bg=u=>`background-image:url('${String(u).replace(/['"\\()\s]/g,c=>encodeURIComponent(c))}')`;
 
@@ -216,7 +290,9 @@ function hero(){const o=S.outlet||(S.outlets.length===1?S.outlets[0]:null),st=o&
 function tick(){const c=$('clk');if(!c)return;const n=new Date();c.textContent=pad(n.getHours())+':'+pad(n.getMinutes());$('cdt').textContent=DAYS[n.getDay()]+', '+n.getDate()+' '+MS[n.getMonth()]}
 async function loadQueue(o){S.qFor=o.id;const{data,error}=await sb.rpc('queue_info',{p_outlet:o.id});
  S.queue=error?'na':(data||[]).map(x=>({employee:x.employee,total:Number(x.total)}));paintQueue()}
-function paintQueue(){const n=$('qn'),d=$('qd');if(!n)return;const q=S.queue;
+function paintBits(){document.querySelectorAll('[data-q]').forEach(el=>{el.textContent=qTxt(el.dataset.q)});
+ document.querySelectorAll('[data-qn]').forEach(el=>{const n=qOf(el.dataset.qn);el.textContent=n==null?'...':n+' orang hari ini'})}
+function paintQueue(){paintBits();const n=$('qn'),d=$('qd');if(!n)return;const q=S.queue;
  if(q==null){n.textContent='-';d.textContent='Memuat...';return}
  if(q==='na'){n.textContent='-';d.textContent='Belum tersedia';return}
  const t=q.reduce((a,x)=>a+x.total,0);n.innerHTML=`${t} <small>orang</small>`;
@@ -224,13 +300,13 @@ function paintQueue(){const n=$('qn'),d=$('qd');if(!n)return;const q=S.queue;
 function vLoc(){return `<div id="map" class="map"></div>`+S.outlets.map(o=>{const st=statusOf(o);
  return `<button class="item ${S.outlet&&S.outlet.id==o.id?'sel':''}" data-a="outlet" data-v="${o.id}"><span class="radio"></span><span class="grow"><b>${esc(o.name)}</b><small>${esc(o.address||'')}</small><small class="st ${st.cls}">${st.t}</small></span></button>`}).join('')}
 const vSvc=()=>S.services.length?S.services.map(x=>`<button class="item ${S.service&&S.service.id==x.id?'sel':''}" data-a="service" data-v="${x.id}"><span class="radio"></span><span class="grow"><b>${esc(x.name)}</b></span><span class="price">${rp(x.price)}</span></button>`).join(''):'<p class="hint">Layanan belum tersedia.</p>';
-const vEmp=()=>S.emps.length?S.emps.map(e=>`<button class="item ${S.emp==e.name?'sel':''}" data-a="emp" data-v="${esc(e.name)}"><span class="avatar">${esc(e.name.charAt(0).toUpperCase())}</span><span class="grow"><b>${esc(cap(e.name))}</b></span><span class="radio"></span></button>`).join(''):'<p class="hint">Kapster belum tersedia.</p>';
+const vEmp=()=>S.emps.length?S.emps.map(e=>`<button class="item ${S.emp==e.name?'sel':''}" data-a="emp" data-v="${esc(e.name)}"><span class="avatar">${esc(e.name.charAt(0).toUpperCase())}</span><span class="grow"><b>${esc(cap(e.name))}</b><small data-q="${esc(e.name)}">${esc(qTxt(e.name))}</small></span><span class="radio"></span></button>`).join(''):'<p class="hint">Kapster belum tersedia.</p>';
 const vTime=()=>`<div class="dates" id="dates">${dateList(S.outlet).map(x=>`<button class="d ${x.off?'off':''}" ${x.off?'disabled':''} data-a="date" data-v="${x.ds}"><span>${DS[x.d.getDay()]}</span><b>${x.d.getDate()}</b><small>${x.off?x.why:(x.i===0?'Hari ini':MS[x.d.getMonth()])}</small></button>`).join('')}</div><div id="slots"></div>`;
 function vOk(){const o=S.outlet;
  return `<dl class="sum"><div><dt>Lokasi</dt><dd>${esc(o.name)}</dd></div><div><dt>Layanan</dt><dd>${esc(S.service.name)}</dd></div><div><dt>Kapster</dt><dd>${esc(cap(S.emp))}</dd></div><div><dt>Jadwal</dt><dd>${longDate(S.date)}<br>pukul ${S.time}</dd></div><div class="tot"><dt>Biaya</dt><dd>${rp(S.service.price)}</dd></div><div><dt>Pembayaran</dt><dd>Di tempat (tunai atau QRIS)</dd></div></dl>
  <label for="nm">Nama</label><input id="nm" autocomplete="name" placeholder="Nama kamu" value="${esc(S.name)}">
  <label for="hp">Nomor WhatsApp</label><input id="hp" type="tel" inputmode="tel" autocomplete="tel" placeholder="08xxxxxxxxxx" value="${esc(S.phone)}">
- <div class="note">Datang 5 sampai 10 menit lebih awal. Kalau berhalangan, kabari lewat WhatsApp supaya jamnya bisa dipakai orang lain.</div>`}
+ ${waTarget()?`<div class="note" style="margin-bottom:8px">Setelah konfirmasi, booking ini otomatis dikirim ke WhatsApp ${esc(cap(S.emp))}.</div>`:''}<div class="note">Datang 5 sampai 10 menit lebih awal. Kalau berhalangan, kabari lewat WhatsApp supaya jamnya bisa dipakai orang lain.</div>`}
 
 function render(){
  hero();if(S.done)return renderDone();
@@ -258,7 +334,7 @@ function paintSlots(){const el=$('slots');if(!el)return;
  const all=slotsFor(S.outlet,S.date);
  if(!all.length){el.innerHTML='<p class="hint">Tidak ada jam tersedia di tanggal ini.</p>';return}
  const g=[['Pagi',0,720],['Siang',720,900],['Sore',900,1080],['Malam',1080,1441]];
- el.innerHTML=`<p class="hint">${esc(cap(S.emp))}, ${longDate(S.date)}. Jam yang dicoret sudah terisi.</p>`+g.map(([n,a,b])=>{const xs=all.filter(t=>mins(t)>=a&&mins(t)<b);
+ el.innerHTML=`<p class="hint">${esc(cap(S.emp))}, ${longDate(S.date)}. Jam yang dicoret sudah terisi.${S.date===today()&&qOf(S.emp)?` Antrian hari ini: ${qOf(S.emp)} orang.`:''}</p>`+g.map(([n,a,b])=>{const xs=all.filter(t=>mins(t)>=a&&mins(t)<b);
   return xs.length?`<h3>${n}</h3><div class="grid">${xs.map(t=>{const off=S.taken.includes(t);return `<button class="slot ${off?'off':''} ${S.time===t?'sel':''}" ${off?'disabled':''} data-a="time" data-v="${t}">${t}</button>`}).join('')}</div>`:''}).join('')}
 
 /* ---------- sheet lokasi + jam buka ---------- */
@@ -277,19 +353,27 @@ async function submit(){
  if(S.name.length<2)return err('Isi nama minimal 2 huruf');
  if(S.phone.replace(/\D/g,'').length<8)return err('Isi nomor WhatsApp dengan benar');
  $('nx').disabled=true;$('nx').textContent='Menyimpan...';
+ let w=null;if(waTarget()){try{w=window.open('','_blank');if(w){w.document.write('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mengirim booking...</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#16110e;color:#f4ead6;font-family:system-ui,sans-serif;text-align:center"><div><div style="width:46px;height:46px;border:4px solid #3a2e22;border-top-color:#25d366;border-radius:50%;margin:0 auto 16px;animation:s 1s linear infinite"></div><b style="font-size:18px">Menyiapkan WhatsApp '+esc(cap(S.emp))+'...</b><p style="color:#a89a85;margin:6px 0 0">Sebentar ya</p></div><style>@keyframes s{to{transform:rotate(360deg)}}</style></body>');w.document.close()}}catch(e){w=null}}
+ sendUI('saving');
  const{data,error}=await sb.rpc('create_booking',{p_outlet:S.outlet.id,p_date:S.date,p_slot:S.time,p_employee:S.emp,p_service:S.service.name,p_customer:S.name,p_phone:S.phone});
  if(error){
+  sendUI(0);if(w){try{w.close()}catch(x){}}
   if(error.code==='23505'){S.i=flow().indexOf('time');S.time='';await loadTaken();render();return err('Jam itu baru saja diambil orang lain. Pilih jam lain.')}
   $('nx').disabled=false;$('nx').textContent='Konfirmasi booking';
   return err(error.code==='P0001'?error.message:'Gagal menyimpan. Periksa koneksi lalu coba lagi.')}
  try{localStorage.setItem('gc_cust',JSON.stringify({n:S.name,p:S.phone}))}catch(e){}
- S.done={ref:'GC-'+String(data).padStart(4,'0')};S.qFor=null;render()}
+ S.done={ref:'GC-'+String(data).padStart(4,'0'),sent:false};S.qFor=null;
+ const u=waUrl();if(w){if(u){try{w.location.href=u;S.done.sent=true}catch(e){try{w.close()}catch(x){}}}else{try{w.close()}catch(x){}}}
+ sendUI('fin');await new Promise(r=>setTimeout(r,1300));sendUI(0);
+ render()}
 function renderDone(){
- $('foot').style.display='none';$('prog').innerHTML='';const o=S.outlet,d=S.done;
- const msg=encodeURIComponent(`Halo ${o.name}, saya sudah booking (${d.ref}):\n${S.service.name}, kapster ${cap(S.emp)}\n${longDate(S.date)} pukul ${S.time}\nAtas nama ${S.name}`);
- $('v').innerHTML=`<div class="ok"><div class="ticket"><div class="top"><div class="tick">✓</div><div class="code">${d.ref}</div><p>Booking kamu sudah tercatat. Simpan atau screenshot nomor ini.</p></div>
- <dl class="sum"><div><dt>Atas nama</dt><dd>${esc(S.name)}</dd></div><div><dt>Jadwal</dt><dd>${longDate(S.date)}<br>pukul ${S.time}</dd></div><div><dt>Layanan</dt><dd>${esc(S.service.name)}</dd></div><div><dt>Kapster</dt><dd>${esc(cap(S.emp))}</dd></div><div class="tot"><dt>Bayar di tempat</dt><dd>${rp(S.service.price)}</dd></div></dl></div>
- <div class="stack">${S.wa?`<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${S.wa}?text=${msg}">Kabari lewat WhatsApp</a>`:''}
+ $('foot').style.display='none';$('prog').innerHTML='';const o=S.outlet,d=S.done,k=cap(S.emp),wu=waUrl(),sent=d.sent;
+ const hand=wu?`<div class="hand"><div class="node k">${esc(k.charAt(0))}<span class="wab">${WA_SVG}</span></div><div class="hg"><small>Kapster kamu</small><b>${esc(k)}</b>${S.date===today()?`<span class="qp" data-qn="${esc(S.emp)}">...</span>`:''}</div></div>`:'';
+ const steps=`<ol class="steps"><li class="dn"><i>✓</i><span><b>Booking tersimpan</b><small>Nomor ${d.ref}</small></span></li>${wu?`<li class="${sent?'dn':'now'}"><i>${sent?'✓':'2'}</i><span><b>${sent?'WhatsApp '+esc(k)+' sudah dibuka':'Kirim ke WhatsApp '+esc(k)}</b><small>${sent?'Pastikan kamu menekan tombol kirim di WhatsApp':'Tekan tombol hijau supaya kapster langsung tahu'}</small></span></li>`:''}<li><i>${wu?3:2}</i><span><b>Datang 5 sampai 10 menit lebih awal</b><small>${longDate(S.date)}, pukul ${S.time}</small></span></li></ol>`;
+ $('v').innerHTML=`<div class="ok"><div class="ticket"><div class="top"><div class="tick"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><div class="code">${d.ref}</div><p>Simpan atau screenshot nomor ini.</p></div>
+ <dl class="sum"><div><dt>Atas nama</dt><dd>${esc(S.name)}</dd></div><div><dt>Jadwal</dt><dd>${longDate(S.date)}<br>pukul ${S.time}</dd></div><div><dt>Layanan</dt><dd>${esc(S.service.name)}</dd></div><div><dt>Kapster</dt><dd>${esc(k)}</dd></div><div class="tot"><dt>Bayar di tempat</dt><dd>${rp(S.service.price)}</dd></div></dl></div>
+ ${hand}${steps}
+ <div class="stack">${wu?`<a class="wabtn ${sent?'sent':''}" target="_blank" rel="noopener" href="${esc(wu)}">${WA_SVG}${sent?'Kirim ulang ke':'Kirim booking ke'} WhatsApp ${esc(k)}</a>`:''}
  <a class="btn g" target="_blank" rel="noopener" href="${esc(dirUrl(o))}">Petunjuk arah ke barber</a>
  <button class="btn g" data-a="ics">Simpan ke kalender</button><button class="btn g" data-a="again">Booking lagi</button></div></div>`;scrollTo(0,0)}
 function saveIcs(){const o=S.outlet,st=o.slot_minutes||30,[y,m,d]=S.date.split('-'),s=mins(S.time),f=t=>`${y}${m}${d}T${pad(t/60|0)}${pad(t%60)}00`,e=x=>String(x).replace(/([,;])/g,'\\$1');
@@ -326,11 +410,16 @@ $('nx').onclick=async()=>{const k=flow()[S.i];
 
 setInterval(tick,15000);
 setInterval(()=>{const o=S.outlet||(S.outlets.length===1?S.outlets[0]:null);if(o&&!document.hidden){loadQueue(o);hero()}},60000);
+async function loadEmps(){
+ const r=await sb.rpc('booking_kapsters');
+ if(!r.error&&Array.isArray(r.data))return r.data.map(e=>({name:e.name,wa:intl(e.wa)}));
+ const f=await sb.from('employees').select('name').eq('active',true).order('name');
+ return(f.data||[]).map(e=>({name:e.name,wa:''}))}
 (async function init(){
  try{const c=JSON.parse(localStorage.getItem('gc_cust')||'null');if(c){S.name=c.n||'';S.phone=c.p||''}}catch(e){}
- const[o,s,m,w]=await Promise.all([sb.from('outlets').select('*').order('id'),sb.from('services').select('*').order('price'),sb.from('employees').select('name').eq('active',true).order('name'),sb.from('settings').select('value').eq('key','wa_number').maybeSingle()]);
+ const[o,s,m,w]=await Promise.all([sb.from('outlets').select('*').order('id'),sb.from('services').select('*').order('price'),loadEmps(),sb.from('settings').select('value').eq('key','wa_number').maybeSingle()]);
  if(o.error||s.error){$('foot').style.display='none';hero();return $('v').innerHTML='<p class="hint">Data tidak bisa dimuat. Periksa koneksi lalu <a href="" style="color:var(--brass)">muat ulang</a>.</p>'}
- S.outlets=o.data||[];S.services=s.data||[];S.emps=m.data||[];
+ S.outlets=o.data||[];S.services=s.data||[];S.emps=m||[];
  const n=String(w.data&&w.data.value||'').replace(/\D/g,'');S.wa=n.startsWith('0')?'62'+n.slice(1):n;
  if(!S.outlets.length){$('foot').style.display='none';hero();return $('v').innerHTML='<p class="hint">Lokasi belum diatur. Owner bisa mengaturnya di halaman admin.</p>'}
  if(S.outlets.length===1)S.outlet=S.outlets[0];

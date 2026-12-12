@@ -114,7 +114,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--brass);outline:none}
     <button class="btn g s" data-act="newo">Lokasi baru</button>
     <button class="btn g s" data-act="out">Keluar</button>
   </div>
-  <nav class="tabs"><button data-tab="book">Booking</button><button data-tab="hours">Jam buka</button><button data-tab="loc">Lokasi</button></nav>
+  <nav class="tabs"><button data-tab="book">Booking</button><button data-tab="hours">Jam buka</button><button data-tab="kap">Kapster</button><button data-tab="loc">Lokasi</button></nav>
   <div id="tab"></div>
 </div>
 <div class="savebar" id="sb"><div><span id="sbt"></span><button class="btn" id="save" data-act="save">Simpan</button></div></div>
@@ -138,7 +138,7 @@ const DAYS=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
 const MON=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const longDate=s=>{const d=parseD(s);return DAYS[d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear()};
 const ORDER=[1,2,3,4,5,6,0];
-const A={pin:'',outlets:[],D:null,tab:'book',filter:'today',bks:[],dirty:false,map:null,mk:null,res:[]};
+const A={kaps:[],kapErr:'',kf:'all',pin:'',outlets:[],D:null,tab:'book',filter:'today',bks:[],dirty:false,map:null,mk:null,res:[]};
 const pin=()=>L.divIcon({className:'',html:'<div class="pin"><span>✂</span></div>',iconSize:[34,34],iconAnchor:[17,34]});
 let tt;const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',m.length>60?8000:3600)};
 
@@ -170,15 +170,20 @@ function paintOutletSel(){const s=$('osel');
 async function loadBookings(){
  const{data,error}=await sb.rpc('list_bookings',{p_pin:A.pin,p_from:addDays(-14)});
  if(error){toast('Gagal memuat booking');return}A.bks=data||[];if(A.tab==='book')renderBook()}
+async function loadKaps(){
+ const{data,error}=await sb.rpc('owner_list_kapsters',{p_pin:A.pin});
+ if(error){A.kaps=[];A.kapErr=error.code==='PGRST202'||/could not find|schema cache/i.test(error.message||'')?'Database belum siap. Jalankan migrasi-booking-v5.sql di Supabase SQL Editor, lalu muat ulang halaman ini.':'Gagal memuat kapster: '+(error.message||'periksa koneksi')}
+ else{A.kaps=data||[];A.kapErr=''}
+ if(A.tab==='kap'||A.tab==='book')renderTab()}
 async function boot(){
- await loadOutlets();$('login').style.display='none';$('app').style.display='';renderTab();loadBookings()}
+ await loadOutlets();$('login').style.display='none';$('app').style.display='';renderTab();loadBookings();loadKaps()}
 
 /* ---------- tab ---------- */
 function renderTab(){
  if(A.map){A.map.remove();A.map=null;A.mk=null}
- const t=A.tab;$('tab').innerHTML=t==='book'?'<div id="bkv"></div>':t==='hours'?hoursHtml():locHtml();
+ const t=A.tab;$('tab').innerHTML=t==='book'?'<div id="bkv"></div>':t==='hours'?hoursHtml():t==='kap'?kapHtml():locHtml();
  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
- $('sb').style.display=t==='book'?'none':'block';
+ $('sb').style.display=(t==='book'||t==='kap')?'none':'block';
  if(t==='book')renderBook();if(t==='loc')initLoc();paintSave()}
 function paintSave(){$('sb').classList.toggle('d',A.dirty);
  $('sbt').textContent=A.dirty?'Ada perubahan yang belum disimpan':(A.D.id?'Semua perubahan sudah tersimpan':'Lokasi baru, belum disimpan');
@@ -193,22 +198,46 @@ function dayCfg(o,ds){
  return c.closed?{closed:true}:{closed:false,open:c.open,close:c.close}}
 function outside(b){const o=A.outlets.find(x=>x.id==b.outlet_id);if(!o||b.status!=='baru')return false;
  const c=dayCfg(o,b.date);if(c.closed)return true;const t=mins(b.slot);return t<mins(c.open)||t+(o.slot_minutes||30)>mins(c.close)}
+const kapWa=n=>{const k=A.kaps.find(x=>x.name===n);return k&&k.wa?waNum(k.wa):''};
+const kapWaLink=b=>{const to=kapWa(b.employee);if(!to)return'';
+ const m=`Booking untuk ${cap(b.employee)}:\n${b.customer} (${b.phone})\n${b.service}\n${longDate(b.date)} pukul ${b.slot}`;
+ return`<a class="btn g s" target="_blank" rel="noopener" href="https://wa.me/${to}?text=${encodeURIComponent(m)}">Kirim ke WA kapster</a>`};
 const waNum=p=>{let n=String(p).replace(/\D/g,'');return n.startsWith('0')?'62'+n.slice(1):n};
 function renderBook(){
  const el=$('bkv');if(!el)return;const t=today(),tm=addDays(1),multi=A.outlets.length>1;
- const mine=A.bks.filter(b=>!multi||!b.outlet_id||b.outlet_id==A.D.id);
+ const outletBks=A.bks.filter(b=>!multi||!b.outlet_id||b.outlet_id==A.D.id);
+ const kn=[...new Set([...A.kaps.filter(k=>k.active).map(k=>k.name),...outletBks.map(b=>b.employee)])].sort();
+ if(A.kf!=='all'&&!kn.includes(A.kf))A.kf='all';
+ const mine=A.kf==='all'?outletBks:outletBks.filter(b=>b.employee===A.kf);
+ const qn=n=>outletBks.filter(b=>b.date===t&&b.status==='baru'&&b.employee===n).length;
  const day=mine.filter(b=>b.date===t),act=day.filter(b=>b.status!=='batal');
  const f=A.filter,list=mine.filter(b=>f==='today'?b.date===t:f==='tomorrow'?b.date===tm:f==='next'?b.date>t:b.date<t);
  if(f==='past')list.reverse();
  let h=`<div class="stats"><div class="stat"><b>${act.length}</b><span>Booking hari ini</span></div><div class="stat"><b>${day.filter(b=>b.status==='selesai').length}</b><span>Selesai</span></div><div class="stat"><b>${rp(act.reduce((s,b)=>s+Number(b.price),0)).replace('Rp','')}</b><span>Estimasi (Rp)</span></div></div>
- <div class="row" style="margin-bottom:10px"><div class="chips" style="margin:0;flex:1">${[['today','Hari ini'],['tomorrow','Besok'],['next','Mendatang'],['past','Riwayat']].map(([k,n])=>`<button class="${f===k?'on':''}" data-act="flt" data-v="${k}">${n}</button>`).join('')}</div><button class="btn g s" data-act="rf">Muat ulang</button></div>`;
+ <div class="row" style="margin-bottom:10px"><div class="chips" style="margin:0;flex:1">${[['today','Hari ini'],['tomorrow','Besok'],['next','Mendatang'],['past','Riwayat']].map(([k,n])=>`<button class="${f===k?'on':''}" data-act="flt" data-v="${k}">${n}</button>`).join('')}</div><button class="btn g s" data-act="rf">Muat ulang</button></div>
+ <div class="chips" aria-label="Filter kapster"><button class="${A.kf==='all'?'on':''}" data-act="kf" data-v="all">Semua kapster</button>${kn.map(n=>`<button class="${A.kf===n?'on':''}" data-act="kf" data-v="${esc(n)}">${esc(cap(n))} (${qn(n)})</button>`).join('')}</div>
+ <p class="hint" style="margin-top:-4px">Angka di samping nama kapster = antrian aktif hari ini.</p>`;
  if(!list.length)h+='<div class="card"><p class="hint" style="margin:0">Belum ada booking di bagian ini.</p></div>';
  let last='';list.forEach(b=>{if(b.date!==last){last=b.date;h+=`<div class="dh">${b.date===t?'Hari ini, ':b.date===tm?'Besok, ':''}${longDate(b.date)}</div>`}
   h+=`<div class="bk ${b.status}"><div class="tm">${esc(b.slot)}</div><div class="in"><b>${esc(b.customer)}<span class="bd ${b.status}">${b.status==='baru'?'Baru':b.status==='selesai'?'Selesai':'Batal'}</span>${outside(b)?'<span class="bd w">Di luar jam buka</span>':''}</b>
   <small>${esc(b.service)}, kapster ${esc(cap(b.employee))}, ${rp(b.price)}</small>
   <small><a href="tel:${esc(b.phone)}">${esc(b.phone)}</a> &nbsp; <a target="_blank" rel="noopener" href="https://wa.me/${waNum(b.phone)}">WhatsApp</a></small>
-  <div class="a">${b.status==='baru'?`<button class="btn s" data-act="st" data-id="${b.id}" data-v="selesai">Selesai</button><button class="btn g s" data-act="st" data-id="${b.id}" data-v="batal">Batalkan</button>`:`<button class="btn g s" data-act="st" data-id="${b.id}" data-v="baru">Kembalikan ke baru</button>`}</div></div></div>`});
+  <div class="a">${kapWaLink(b)}${b.status==='baru'?`<button class="btn s" data-act="st" data-id="${b.id}" data-v="selesai">Selesai</button><button class="btn g s" data-act="st" data-id="${b.id}" data-v="batal">Batalkan</button>`:`<button class="btn g s" data-act="st" data-id="${b.id}" data-v="baru">Kembalikan ke baru</button>`}</div></div></div>`});
  el.innerHTML=h}
+
+/* ---------- kapster ---------- */
+function kapHtml(){
+ const t=today();
+ if(A.kapErr)return`<div class="card"><h2>Kapster</h2><p class="hint bad">${esc(A.kapErr)}</p><button class="btn g s" data-act="kapreload">Coba lagi</button></div>`;
+ let h=`<div class="card"><h2>Nomor WhatsApp kapster</h2><p class="hint">Isi nomor WhatsApp tiap kapster. Saat pelanggan selesai booking, pesan booking otomatis dibuka ke WhatsApp kapster yang dipilih. Format bebas: 0812xxxx atau +62812xxxx. Kosongkan kalau kapster tidak mau menerima.</p></div>`;
+ if(!A.kaps.length)return h+'<div class="card"><p class="hint" style="margin:0">Belum ada kapster. Tambahkan kapster dulu di aplikasi kasir.</p></div>';
+ return h+A.kaps.map((k,i)=>{
+  const n=A.bks.filter(b=>b.date===t&&b.status==='baru'&&b.employee===k.name).length;
+  return`<div class="card"><div class="row" style="justify-content:space-between"><b style="font-size:17px">${esc(cap(k.name))}</b><span class="bd ${k.active?'':'batal'}" style="margin:0">${k.active?'Aktif':'Nonaktif'}</span></div>
+  <p class="hint" style="margin:2px 0 0">Antrian hari ini: ${n} orang</p>
+  <label for="wa${i}">Nomor WhatsApp</label>
+  <div class="row"><input id="wa${i}" type="tel" inputmode="tel" class="grow" placeholder="08xxxxxxxxxx" value="${esc(k.wa||'')}" autocomplete="off"><button class="btn s" data-act="kapsave" data-i="${i}">Simpan</button></div>
+  <p class="hint" style="margin:8px 2px 0">${k.wa?`Tersimpan: +${esc(k.wa)} · <a target="_blank" rel="noopener" style="color:var(--brass)" href="https://wa.me/${esc(waNum(k.wa))}">Tes buka WhatsApp</a>`:'Belum ada nomor. Pelanggan yang memilih kapster ini tidak bisa kirim ke WhatsApp kapster.'}</p></div>`}).join('')}
 
 /* ---------- jam buka ---------- */
 function hoursHtml(){const D=A.D;
@@ -296,7 +325,16 @@ document.addEventListener('click',async e=>{
  if(a==='out'){try{sessionStorage.removeItem('gc_pin')}catch(x){}A.dirty=false;return location.reload()}
  if(a==='newo'){if(A.dirty&&!confirm('Perubahan belum disimpan akan hilang. Lanjut?'))return;setDraft(null);A.dirty=true;paintOutletSel();A.tab='loc';return renderTab()}
  if(a==='flt'){A.filter=v;return renderBook()}
- if(a==='rf'){await loadBookings();return toast('Data booking diperbarui')}
+ if(a==='kf'){A.kf=v;return renderBook()}
+ if(a==='kapreload'){await loadKaps();return}
+ if(a==='kapsave'){const k=A.kaps[+b.dataset.i],inp=$('wa'+b.dataset.i);if(!k||!inp)return;
+  const raw=inp.value.trim(),d=raw.replace(/\D/g,'');
+  if(raw&&(d.length<9||d.length>15))return toast('Nomor WhatsApp tidak valid. Contoh: 081234567890');
+  b.disabled=true;b.textContent='Menyimpan...';
+  const{data,error}=await sb.rpc('owner_set_kapster_wa',{p_pin:A.pin,p_name:k.name,p_wa:raw});
+  if(error){b.disabled=false;b.textContent='Simpan';return toast(error.code==='PGRST202'||/could not find|schema cache/i.test(error.message||'')?'Fungsi belum ada. Jalankan migrasi-booking-v5.sql di Supabase SQL Editor.':'Gagal menyimpan: '+(error.message||'periksa koneksi'))}
+  k.wa=data||'';renderTab();return toast(k.wa?'Nomor '+cap(k.name)+' tersimpan':'Nomor '+cap(k.name)+' dihapus')}
+ if(a==='rf'){await Promise.all([loadBookings(),loadKaps()]);return toast('Data booking diperbarui')}
  if(a==='st'){if(v==='batal'&&!confirm('Batalkan booking ini? Jamnya akan kembali kosong.'))return;
   b.disabled=true;const{error}=await sb.rpc('owner_set_booking_status',{p_pin:A.pin,p_id:+b.dataset.id,p_status:v});
   if(error){b.disabled=false;return toast('Gagal mengubah status'+(/duplicate|unique/i.test(error.message||'')?': jam itu sudah terisi booking lain':''))}
