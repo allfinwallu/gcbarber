@@ -8,6 +8,7 @@ import { supabase } from './supabaseClient';
 import KantorAI, { OfficeIcon } from './KantorAI';
 import { useOfficeEvents } from './useOfficeEvents';
 import QrisPanel from './QrisPanel';
+import WalkinPanel from './WalkinPanel';
 import * as XLSX from 'xlsx';
 import { buatLaporanPdf } from './laporanPdf';
 import { buatGajiPdf } from './gajiPdf';
@@ -2430,9 +2431,15 @@ export default function App() {
               >
                 <Palette size={14} /> Tema
               </button>
+              <button
+                onClick={() => setEmployeeSubTab('walkin')}
+                className={`col-span-3 py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1 transition ${employeeSubTab === 'walkin' ? 'bg-emerald-500 text-black shadow-lg' : 'bg-emerald-500/10 text-emerald-400 hover:text-white'}`}
+              >
+                <Users size={14} /> Pelanggan Walk-in
+              </button>
             </div>
 
-            {employeeSubTab !== 'tema' && (
+            {employeeSubTab !== 'tema' && employeeSubTab !== 'walkin' && (
             <div className="bg-card border border-line rounded-2xl p-4 flex justify-between items-center">
               <span className="text-xs font-semibold text-neutral-400">Tanggal Aktif:</span>
               <input 
@@ -2442,6 +2449,10 @@ export default function App() {
                 className="bg-inner border border-neutral-700 px-3 py-1.5 rounded-xl text-white text-xs outline-none font-bold"
               />
             </div>
+            )}
+
+            {employeeSubTab === 'walkin' && (
+              <WalkinPanel supabase={supabase} employees={employees} defaultEmployee={selectedEmployee} alert={alert} />
             )}
 
             {employeeSubTab === 'tema' && (
@@ -2959,6 +2970,7 @@ export default function App() {
 
               return (
                 <div className="space-y-6">
+                  <WalkinPanel supabase={supabase} employees={employees} alert={alert} />
                   <div className="bg-card border border-line rounded-2xl p-5 shadow-xl flex justify-between items-center flex-wrap gap-3">
                     <h2 className="text-lg font-bold text-amber-400 flex items-center gap-2">
                       <Scissors size={18} /> Transaksi ({pn(posFilter)})
