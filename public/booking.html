@@ -223,7 +223,7 @@ input:focus{border-color:var(--brass);outline:none}
 .intro.out{animation:ifo .35s ease forwards;pointer-events:none}
 @keyframes ifo{to{opacity:0;transform:scale(1.03)}}
 .in-box{width:100%;max-width:420px;text-align:center}
-.in-box .logo{margin:0 auto 12px;width:64px;height:64px;font-size:26px;animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+.in-box .logo{margin:0 auto 14px;width:104px;height:104px;animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
 .in-box h2{margin:0;font-family:var(--slab);font-weight:400;font-size:27px;line-height:1.15;animation:rise .6s .1s both}
 .in-box>p{margin:6px 0 18px;color:var(--mute);font-size:14.5px;animation:rise .6s .2s both}
 .in-steps{list-style:none;margin:0 0 18px;padding:0;text-align:left;display:grid;gap:8px}
@@ -242,6 +242,7 @@ input:focus{border-color:var(--brass);outline:none}
 .snd-t{position:fixed;right:12px;top:12px;z-index:70;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:rgba(33,26,20,.92);display:grid;place-items:center;font-size:18px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .snd-t.mute{opacity:.7}
 @media (prefers-reduced-motion:reduce){.in-steps li,.in-box *,.in-go{animation:none!important;opacity:1!important;transform:none!important}}
+.logo{background:#000!important;overflow:hidden;box-shadow:0 0 0 2px var(--brass)}.logo img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
 </style></head><body>
 <main>
   <nav class="seg" id="seg" aria-label="Menu"></nav>
@@ -259,7 +260,7 @@ input:focus{border-color:var(--brass);outline:none}
 <button class="snd-t" id="bkmute" type="button" aria-label="Matikan suara" title="Suara">🔊</button>
 <div class="intro" id="intro" role="dialog" aria-modal="true" aria-label="Cara booking">
  <div class="in-box">
-  <div class="logo">GC</div>
+  <div class="logo"><img src="/logo_baru.jpg" alt="GC Barbershop"></div>
   <h2>Selamat datang di GC Barber</h2>
   <p>Booking online tanpa antre, cukup 4 langkah</p>
   <ol class="in-steps" id="insteps">
@@ -358,7 +359,7 @@ const flow=()=>S.outlets.length>1?['loc','svc','emp','time','ok']:['svc','emp','
 const TITLE={loc:'Pilih lokasi',svc:'Pilih layanan',emp:'Pilih kapster',time:'Pilih tanggal dan jam',ok:'Data dan konfirmasi'};
 function hero(){const o=S.outlet||(S.outlets.length===1?S.outlets[0]:null),st=o&&statusOf(o);
  const ph=phs(o);
- $('hero').innerHTML=`<div class="pole"></div>${ph.length?`<button class="cover" style="${bg(ph[0])}" data-a="photo" data-v="0" aria-label="Lihat foto barber">${ph.length>1?`<span>${ph.length} foto</span>`:''}</button>`:''}<div class="hb"><div class="logo">GC</div><div><h1>${esc(o?o.name:'GC Barber')}</h1><p class="addr">${o?esc(o.address||'Alamat belum diisi'):'Booking online tanpa antre'}</p></div></div>`+
+ $('hero').innerHTML=`<div class="pole"></div>${ph.length?`<button class="cover" style="${bg(ph[0])}" data-a="photo" data-v="0" aria-label="Lihat foto barber">${ph.length>1?`<span>${ph.length} foto</span>`:''}</button>`:''}<div class="hb"><div class="logo"><img src="/logo_baru.jpg" alt="GC Barbershop"></div><div><h1>${esc(o?o.name:'GC Barber')}</h1><p class="addr">${o?esc(o.address||'Alamat belum diisi'):'Booking online tanpa antre'}</p></div></div>`+
  (o?`<div class="hrow"><span class="pill ${st.cls}">${st.t}</span><button class="lnk" data-a="sheet">Lokasi dan jam buka</button></div>
  <div class="tiles"><div class="tile"><span>Jam sekarang</span><b id="clk">--:--</b><small id="cdt"></small></div><div class="tile"><span>Antrian hari ini</span><b id="qn">-</b><small id="qd">Memuat...</small></div><div class="tile" id="wtile" style="grid-column:1/-1;display:none"><span>Walk-in di toko sekarang</span><b id="wn">0</b><small id="wd"></small></div></div>`:'<div style="height:12px"></div>');
  tick();paintQueue();if(o&&S.qFor!==o.id)loadQueue(o)}
