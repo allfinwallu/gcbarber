@@ -185,10 +185,41 @@ input:focus{border-color:var(--brass);outline:none}
 .wabtn.sent{background:var(--card2);color:var(--cream);border:1px solid var(--line);box-shadow:none;animation:none}
 .wabtn.sent svg{fill:#25d366}
 @keyframes wapulse{0%,100%{box-shadow:0 6px 22px rgba(37,211,102,.28)}50%{box-shadow:0 6px 30px rgba(37,211,102,.6)}}
+.seg{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:12px}
+.seg button{flex:1;border:0;background:none;border-radius:10px;padding:10px 6px;font-weight:700;color:var(--mute);display:flex;align-items:center;justify-content:center;gap:7px}
+.seg button.on{background:var(--brass);color:var(--ink)}
+.seg em{font-style:normal;font-size:12px;min-width:20px;height:20px;border-radius:99px;display:inline-grid;place-items:center;background:var(--red);color:#fff;padding:0 6px}
+.mb{background:var(--card);border:1px solid var(--line);border-radius:18px;margin-bottom:12px;overflow:hidden;animation:rise .4s cubic-bezier(.2,.8,.2,1) both}
+.mb .pole{height:6px}.mb.old{opacity:.8}
+.mbi{padding:14px 16px 16px}
+.mbt{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.mbt .code{font-size:20px}
+.bdg{font-size:12.5px;font-weight:700;border-radius:99px;padding:3px 11px;background:#2d241b;color:var(--mute);white-space:nowrap}
+.bdg.a{background:#1f3322;color:var(--ok)}.bdg.c{background:#3a201e;color:var(--bad)}
+.mbw{display:flex;gap:14px;align-items:center;margin:14px 0}
+.mbw .dt{flex:none;width:64px;text-align:center;border-radius:14px;background:var(--brass);color:var(--ink);padding:7px 0}
+.mb.old .dt{background:var(--card2);color:var(--mute);border:1px solid var(--line)}
+.dt span{display:block;font-size:11.5px;font-weight:700;letter-spacing:.7px;text-transform:uppercase}
+.dt b{display:block;font-family:var(--slab);font-weight:400;font-size:26px;line-height:1.1}
+.mbw .tx{min-width:0}.mbw .tx b{display:block;font-size:17px;line-height:1.3}
+.mbw .tx small{display:block;color:var(--mute);font-size:13.5px}
+.mbw .tx .qq{color:var(--brass);font-weight:500}
+.mba{display:flex;gap:8px;flex-wrap:wrap}
+.mba .btn{flex:1 1 140px;padding:12px;font-size:14.5px;display:flex;align-items:center;justify-content:center;gap:8px}
+.mba .btn svg{width:18px;height:18px;fill:currentColor;flex:none}
+.btn.wa{background:#25d366;color:#06240f}
+.btn.dg{background:#3a201e;color:var(--bad);border:1px solid #5a2a26}
+.rs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.rs button{padding:9px 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-size:14px}
+.rs button.on{background:var(--brass);border-color:var(--brass);color:var(--ink);font-weight:700}
+.empty{text-align:center;padding:34px 18px;background:var(--card);border:1px dashed var(--line);border-radius:18px}
+.empty b{display:block;font-family:var(--slab);font-weight:400;font-size:21px;margin-bottom:6px}
+.empty p{margin:0 0 16px;color:var(--mute)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}.tick svg{stroke-dashoffset:0}.node.k:before{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <main>
+  <nav class="seg" id="seg" aria-label="Menu"></nav>
   <section class="hero" id="hero"></section>
   <div class="prog" id="prog"></div>
   <div id="v"><p class="hint">Memuat data...</p></div>
@@ -207,7 +238,7 @@ input:focus{border-color:var(--brass);outline:none}
 <script>
 // Database SAMA dengan aplikasi kasir (kunci anon memang publik; keamanan diatur RLS dan fungsi di server)
 const sb=supabase.createClient('https://vezwrqepspisxeinyffi.supabase.co','sb_publishable_A52DUTcMdtX5wYJkBk3j1A_mCroxKK8');
-const S={queue:null,qFor:null,outlets:[],services:[],emps:[],outlet:null,service:null,emp:null,date:'',time:'',name:'',phone:'',taken:[],wa:'',i:0,done:null};
+const S={view:'flow',my:[],queue:null,qFor:null,outlets:[],services:[],emps:[],outlet:null,service:null,emp:null,date:'',time:'',name:'',phone:'',taken:[],wa:'',i:0,done:null};
 const DAYS=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'],DS=['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
 const MON=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'],MS=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 const $=id=>document.getElementById(id);
@@ -227,14 +258,14 @@ const intl=v=>{const n=String(v||'').replace(/\D/g,'');return n.startsWith('0')?
 const qOf=name=>Array.isArray(S.queue)?(S.queue.find(x=>x.employee===name)||{total:0}).total:null;
 const qTxt=name=>{const n=qOf(name);return n==null?(S.queue==='na'?'Antrian belum tersedia':'Memuat antrian...'):n?`Antrian hari ini: ${n} orang`:'Belum ada antrian hari ini'};
 const WA_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.3-.15-1.263-.465-2.403-1.485-.888-.795-1.484-1.77-1.66-2.07-.174-.3-.019-.465.13-.615.136-.135.301-.345.451-.52.146-.181.194-.301.297-.497.1-.21.05-.375-.025-.525-.075-.15-.67-1.62-.915-2.22-.24-.58-.487-.5-.67-.51-.172-.008-.371-.01-.57-.01-.2 0-.523.074-.797.359-.273.3-1.045 1.02-1.045 2.475s1.07 2.865 1.219 3.075c.149.195 2.105 3.195 5.1 4.485.714.3 1.27.48 1.704.629.714.227 1.365.195 1.88.121.574-.091 1.767-.721 2.016-1.426.255-.705.255-1.29.18-1.425-.074-.135-.27-.21-.57-.345m-5.446 7.443h-.016c-1.77 0-3.524-.48-5.055-1.38l-.36-.214-3.75.975 1.005-3.645-.239-.375c-.99-1.576-1.516-3.391-1.516-5.26 0-5.445 4.455-9.885 9.942-9.885 2.654 0 5.145 1.035 7.021 2.91 1.875 1.859 2.909 4.35 2.909 6.99-.004 5.444-4.46 9.885-9.935 9.885M20.52 3.449C18.24 1.245 15.24 0 12.045 0 5.463 0 .104 5.334.101 11.893c0 2.096.549 4.14 1.595 5.945L0 24l6.335-1.652c1.746.943 3.71 1.444 5.71 1.447h.006c6.585 0 11.946-5.336 11.949-11.896 0-3.176-1.24-6.165-3.495-8.411"/></svg>';
-function sendUI(mode){const el=$('snd');
+function sendUI(mode,c){const el=$('snd');
  if(!mode){el.classList.remove('open','fin');return}
- const k=cap(S.emp||'Kapster'),wa=!!waTarget();
- $('sn1').textContent=(S.name||'G').charAt(0).toUpperCase();
+ c=c||{};const k=c.k||cap(S.emp||'Kapster'),wa=c.wa!==undefined?c.wa:!!waTarget(),can=!!c.cancel;
+ $('sn1').textContent=(c.name||S.name||'G').charAt(0).toUpperCase();
  $('sn2').firstChild.textContent=k.charAt(0).toUpperCase();$('swb').innerHTML=wa?WA_SVG:'';$('swb').style.display=wa?'':'none';
  el.classList.add('open');el.classList.toggle('fin',mode==='fin');
- $('sndt').textContent=mode==='fin'?(wa?'Booking terkirim ke '+k:'Booking tersimpan'):(wa?'Mengirim ke '+k+'...':'Menyimpan booking...');
- $('sndp').textContent=mode==='fin'?(wa?'Membuka WhatsApp '+k+'. Tinggal tekan kirim.':'Sampai ketemu di barber!'):'Jangan tutup halaman ini sebentar ya.'}
+ $('sndt').textContent=can?(mode==='fin'?'Booking dibatalkan':'Membatalkan booking...'):mode==='fin'?(wa?'Booking terkirim ke '+k:'Booking tersimpan'):(wa?'Mengirim ke '+k+'...':'Menyimpan booking...');
+ $('sndp').textContent=mode==='fin'?(can?(wa?'Membuka WhatsApp '+k+' untuk mengabari. Tinggal tekan kirim.':'Jam kamu sudah dikosongkan.'):(wa?'Membuka WhatsApp '+k+'. Tinggal tekan kirim.':'Sampai ketemu di barber!')):'Jangan tutup halaman ini sebentar ya.'}
 const waTarget=()=>{const k=S.emps.find(e=>e.name===S.emp);return intl(k&&k.wa)||S.wa};
 function waUrl(){const o=S.outlet,d=S.done,to=waTarget();if(!to||!d)return'';
  const msg=`Halo ${cap(S.emp)}, saya mau booking di ${o.name}.\nNo. booking: ${d.ref}\nLayanan: ${S.service.name}\nJadwal: ${longDate(S.date)} pukul ${S.time}\nAtas nama: ${S.name}\nNo. WA: ${S.phone}`;
@@ -309,7 +340,7 @@ function vOk(){const o=S.outlet;
  ${waTarget()?`<div class="note" style="margin-bottom:8px">Setelah konfirmasi, booking ini otomatis dikirim ke WhatsApp ${esc(cap(S.emp))}.</div>`:''}<div class="note">Datang 5 sampai 10 menit lebih awal. Kalau berhalangan, kabari lewat WhatsApp supaya jamnya bisa dipakai orang lain.</div>`}
 
 function render(){
- hero();if(S.done)return renderDone();
+ hero();$('hero').style.display=S.view==='my'?'none':'';nav();saveState();if(S.view==='my')return renderMy();if(S.done)return renderDone();
  const f=flow(),k=f[S.i];$('foot').style.display='';err('');
  $('prog').innerHTML=`<div class="t"><b>${TITLE[k]}</b><span>Langkah ${S.i+1} dari ${f.length}</span></div><div class="bar"><i style="width:${(S.i+1)/f.length*100}%"></i></div>`;
  $('v').innerHTML=({loc:vLoc,svc:vSvc,emp:vEmp,time:vTime,ok:vOk})[k]();
@@ -355,14 +386,18 @@ async function submit(){
  $('nx').disabled=true;$('nx').textContent='Menyimpan...';
  let w=null;if(waTarget()){try{w=window.open('','_blank');if(w){w.document.write('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mengirim booking...</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#16110e;color:#f4ead6;font-family:system-ui,sans-serif;text-align:center"><div><div style="width:46px;height:46px;border:4px solid #3a2e22;border-top-color:#25d366;border-radius:50%;margin:0 auto 16px;animation:s 1s linear infinite"></div><b style="font-size:18px">Menyiapkan WhatsApp '+esc(cap(S.emp))+'...</b><p style="color:#a89a85;margin:6px 0 0">Sebentar ya</p></div><style>@keyframes s{to{transform:rotate(360deg)}}</style></body>');w.document.close()}}catch(e){w=null}}
  sendUI('saving');
- const{data,error}=await sb.rpc('create_booking',{p_outlet:S.outlet.id,p_date:S.date,p_slot:S.time,p_employee:S.emp,p_service:S.service.name,p_customer:S.name,p_phone:S.phone});
+ const args={p_outlet:S.outlet.id,p_date:S.date,p_slot:S.time,p_employee:S.emp,p_service:S.service.name,p_customer:S.name,p_phone:S.phone};
+ let rr=await sb.rpc('create_booking_t',args);
+ if(rr.error&&(rr.error.code==='PGRST202'||/could not find|schema cache/i.test(rr.error.message||'')))rr=await sb.rpc('create_booking',args);
+ const error=rr.error;let data=rr.data,tok=null;if(!error&&data&&typeof data==='object'){tok=data.token||null;data=data.id}
  if(error){
   sendUI(0);if(w){try{w.close()}catch(x){}}
   if(error.code==='23505'){S.i=flow().indexOf('time');S.time='';await loadTaken();render();return err('Jam itu baru saja diambil orang lain. Pilih jam lain.')}
   $('nx').disabled=false;$('nx').textContent='Konfirmasi booking';
   return err(error.code==='P0001'?error.message:'Gagal menyimpan. Periksa koneksi lalu coba lagi.')}
  try{localStorage.setItem('gc_cust',JSON.stringify({n:S.name,p:S.phone}))}catch(e){}
- S.done={ref:'GC-'+String(data).padStart(4,'0'),sent:false};S.qFor=null;
+ S.done={id:data,ref:'GC-'+String(data).padStart(4,'0'),sent:false};S.qFor=null;
+ S.my=S.my.filter(x=>x.id!=data);S.my.unshift({id:data,token:tok,ref:S.done.ref,outlet:S.outlet.id,emp:S.emp,service:S.service.name,price:S.service.price,date:S.date,slot:S.time,name:S.name,phone:S.phone,status:'baru'});saveMy();
  const u=waUrl();if(w){if(u){try{w.location.href=u;S.done.sent=true}catch(e){try{w.close()}catch(x){}}}else{try{w.close()}catch(x){}}}
  sendUI('fin');await new Promise(r=>setTimeout(r,1300));sendUI(0);
  render()}
@@ -375,7 +410,90 @@ function renderDone(){
  ${hand}${steps}
  <div class="stack">${wu?`<a class="wabtn ${sent?'sent':''}" target="_blank" rel="noopener" href="${esc(wu)}">${WA_SVG}${sent?'Kirim ulang ke':'Kirim booking ke'} WhatsApp ${esc(k)}</a>`:''}
  <a class="btn g" target="_blank" rel="noopener" href="${esc(dirUrl(o))}">Petunjuk arah ke barber</a>
- <button class="btn g" data-a="ics">Simpan ke kalender</button><button class="btn g" data-a="again">Booking lagi</button></div></div>`;scrollTo(0,0)}
+ ${S.my.some(x=>x.id==d.id&&x.token)?`<button class="btn dg" data-a="cancel" data-v="${d.id}">Batalkan booking ini</button>`:''}<button class="btn g" data-a="vmy">Lihat dan atur booking saya</button><button class="btn g" data-a="ics">Simpan ke kalender</button><button class="btn g" data-a="again">Booking lagi</button></div></div>`;scrollTo(0,0)}
+/* ---------- simpan posisi (refresh tidak kembali ke awal) ---------- */
+const KS='gc_state',KM='gc_my';
+function saveState(){try{localStorage.setItem(KS,JSON.stringify({v:S.view,i:S.i,o:S.outlet&&S.outlet.id,s:S.service&&S.service.id,e:S.emp,d:S.date,t:S.time,n:S.name,p:S.phone,done:S.done,ts:Date.now()}))}catch(e){}}
+function loadMy(){try{S.my=JSON.parse(localStorage.getItem(KM)||'[]')||[]}catch(e){S.my=[]}}
+function saveMy(){try{localStorage.setItem(KM,JSON.stringify(S.my.slice(0,30)))}catch(e){}}
+function restore(){let st=null;try{st=JSON.parse(localStorage.getItem(KS)||'null')}catch(e){}
+ if(!st||Date.now()-(st.ts||0)>12*3600e3)return;
+ S.view=st.v==='my'?'my':'flow';
+ const o=S.outlets.find(x=>x.id==st.o);if(o)S.outlet=o;
+ const sv=S.services.find(x=>x.id==st.s);if(sv)S.service=sv;
+ if(S.emps.some(e=>e.name===st.e))S.emp=st.e;
+ if(st.d&&st.d>=today())S.date=st.d;S.time=st.t||'';
+ if(st.n)S.name=st.n;if(st.p)S.phone=st.p;
+ if(S.outlet&&S.date&&S.time&&!slotsFor(S.outlet,S.date).includes(S.time))S.time='';
+ if(st.done&&S.outlet&&S.service&&S.emp&&S.date&&S.time){S.done=st.done;return}
+ const f=flow();let lim=0;
+ for(const k of f.slice(0,-1)){if(k==='loc'&&!S.outlet)break;if(k==='svc'&&!S.service)break;if(k==='emp'&&!S.emp)break;if(k==='time'&&!(S.date&&S.time))break;lim++}
+ S.i=Math.max(0,Math.min(+st.i||0,lim))}
+function resetFlow(){S.done=null;S.i=0;S.service=null;S.emp=null;S.date='';S.time='';S.taken=[];S.view='flow';if(S.outlets.length!==1)S.outlet=null;render();scrollTo(0,0)}
+
+/* ---------- dashboard booking saya ---------- */
+const startMs=b=>{const[y,m,d]=b.date.split('-').map(Number),t=mins(b.slot);return new Date(y,m-1,d,t/60|0,t%60).getTime()};
+const isAct=b=>b.status==='baru'&&startMs(b)>=Date.now();
+const kapTo=n=>{const k=S.emps.find(e=>e.name===n);return intl(k&&k.wa)||S.wa};
+const waLink=(to,msg)=>`https://wa.me/${to}?text=${encodeURIComponent(msg)}`;
+function myMsg(b,type,reason){const o=S.outlets.find(x=>x.id==b.outlet)||S.outlet||{name:'GC Barber'},k=cap(b.emp);
+ const info=`No. booking: ${b.ref}\nLayanan: ${b.service}\nJadwal: ${longDate(b.date)} pukul ${b.slot}\nAtas nama: ${b.name}`;
+ if(type==='cancel')return`Halo ${k}, mohon maaf saya membatalkan booking di ${o.name}.\n${info}${reason?'\nAlasan: '+reason:''}\nTerima kasih.`;
+ return`Halo ${k}, saya mau tanya soal booking saya di ${o.name}.\n${info}`}
+function nav(){const n=S.my.filter(isAct).length;
+ $('seg').innerHTML=`<button class="${S.view==='flow'?'on':''}" data-a="vflow">Booking baru</button><button class="${S.view==='my'?'on':''}" data-a="vmy">Booking saya${n?`<em>${n}</em>`:''}</button>`}
+async function refreshMy(){const items=S.my.filter(b=>b.token).map(b=>({id:b.id,token:b.token}));if(!items.length)return;
+ const{data,error}=await sb.rpc('my_bookings',{p_items:items});if(error||!Array.isArray(data))return;
+ data.forEach(r=>{const b=S.my.find(x=>x.id==r.id);if(b){b.status=r.status;b.date=r.date;b.slot=r.slot;b.emp=r.employee;b.service=r.service;b.price=Number(r.price)}});
+ saveMy();nav();if(S.view==='my')renderMy()}
+function myCard(b){const act=isAct(b),st=b.status==='batal'?['c','Dibatalkan']:b.status==='selesai'?['d','Selesai']:act?['a','Aktif']:['d','Sudah lewat'];
+ const d=parseD(b.date),k=cap(b.emp),to=kapTo(b.emp),showQ=act&&b.date===today()&&S.outlet&&S.outlet.id==b.outlet;
+ const rel=b.date===today()?'Hari ini':b.date===ymd(new Date(Date.now()+864e5))?'Besok':DS[d.getDay()];
+ let a='';
+ if(act)a=`${to?`<a class="btn wa" target="_blank" rel="noopener" href="${esc(waLink(to,myMsg(b,'chat')))}">${WA_SVG}Hubungi ${esc(k)}</a>`:''}<button class="btn dg" data-a="cancel" data-v="${b.id}">Batalkan booking</button>`;
+ else if(b.status==='batal')a=`${to?`<a class="btn wa" target="_blank" rel="noopener" href="${esc(waLink(to,myMsg(b,'cancel',b.reason)))}">${WA_SVG}Kabari ${esc(k)}</a>`:''}<button class="btn" data-a="vflow">Booking lagi</button>`;
+ return`<div class="mb ${act?'':'old'}">${act?'<div class="pole"></div>':''}<div class="mbi"><div class="mbt"><span class="code">${esc(b.ref)}</span><span class="bdg ${st[0]}">${st[1]}</span></div>
+ <div class="mbw"><div class="dt"><span>${DS[d.getDay()]}</span><b>${d.getDate()}</b><span>${MS[d.getMonth()]}</span></div><div class="tx"><b>${rel}, pukul ${esc(b.slot)}</b><small>${esc(b.service)} · ${rp(b.price)}</small><small>Kapster ${esc(k)}</small>${showQ?`<small class="qq" data-q="${esc(b.emp)}">${esc(qTxt(b.emp))}</small>`:''}</div></div>
+ ${a?`<div class="mba">${a}</div>`:''}</div></div>`}
+const findBox=()=>`<div class="card" style="background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:6px"><b style="display:block;margin-bottom:2px">Booking tidak muncul?</b><p class="hint" style="margin:0 0 12px">Booking dari HP lain atau yang dibuat sebelum update bisa dimunculkan di sini. Isi nomor booking (contoh GC-0042) dan nomor WhatsApp yang kamu pakai saat booking.</p>
+ <label for="fid">Nomor booking</label><input id="fid" placeholder="GC-0042" autocomplete="off"><label for="fhp">Nomor WhatsApp</label><input id="fhp" type="tel" inputmode="tel" placeholder="08xxxxxxxxxx" value="${esc(S.phone)}"><div class="err" id="ferr" role="alert"></div><button class="btn" style="width:100%" data-a="find">Cari booking saya</button></div>`;
+async function findBooking(btn){const id=parseInt(String($('fid').value).replace(/\D/g,''),10),ph=$('fhp').value.trim(),fe=$('ferr');fe.textContent='';
+ if(!id)return fe.textContent='Isi nomor booking, contoh GC-0042';
+ if(ph.replace(/\D/g,'').length<8)return fe.textContent='Isi nomor WhatsApp dengan benar';
+ btn.disabled=true;btn.textContent='Mencari...';
+ const{data,error}=await sb.rpc('find_my_booking',{p_id:id,p_phone:ph});btn.disabled=false;btn.textContent='Cari booking saya';
+ if(error)return fe.textContent=error.code==='P0001'?error.message:(error.code==='PGRST202'||/could not find|schema cache/i.test(error.message||''))?'Fitur cari belum aktif di server (jalankan migrasi-booking-v7.sql).':'Gagal mencari. Periksa koneksi lalu coba lagi.';
+ const r=data||{};S.my=S.my.filter(x=>x.id!=r.id);
+ S.my.unshift({id:r.id,token:r.token||null,ref:'GC-'+String(r.id).padStart(4,'0'),outlet:r.outlet,emp:r.emp,service:r.service,price:Number(r.price),date:r.date,slot:r.slot,name:r.name,phone:r.phone,status:r.status});
+ S.my.sort((a,b)=>(b.date+b.slot).localeCompare(a.date+a.slot));saveMy();nav();renderMy()}
+function renderMy(){$('foot').style.display='none';$('prog').innerHTML='';
+ const act=S.my.filter(isAct),old=S.my.filter(b=>!isAct(b));
+ let h='';
+ if(!S.my.length)h=`<div class="empty"><b>Belum ada booking</b><p>Booking yang kamu buat di HP ini akan muncul di sini, lengkap dengan tombol batalkan.</p><button class="btn" style="display:inline-block;flex:none;padding:13px 26px" data-a="vflow">Booking sekarang</button></div>`;
+ else{h=`<h3 style="margin-top:4px">Booking aktif</h3>`+(act.length?act.map(myCard).join(''):`<p class="hint">Tidak ada booking aktif.</p>`)+(old.length?`<h3>Riwayat</h3>`+old.map(myCard).join(''):'')}
+ $('v').innerHTML=h+findBox()}
+let cancelReason='';
+function openCancel(id){const b=S.my.find(x=>x.id==id);if(!b)return;cancelReason='';const k=cap(b.emp),to=kapTo(b.emp);
+ $('sh').innerHTML=`<button class="x" data-a="close" aria-label="Tutup">✕</button><h2>Batalkan booking?</h2><p class="addr">${esc(b.ref)} · ${longDate(b.date)} pukul ${esc(b.slot)} bersama ${esc(k)}</p>
+ <h3>Alasan (opsional)</h3><div class="rs">${['Ada keperluan mendadak','Mau ganti jadwal','Berhalangan hadir'].map(t=>`<button data-a="reason" data-v="${t}">${t}</button>`).join('')}</div>
+ <div class="note">${to?`Jam ini langsung kosong lagi, dan ${esc(k)} dikabari lewat WhatsApp.`:'Jam ini langsung kosong lagi.'}</div>
+ <div class="stack" style="margin-top:14px"><button class="btn ${to?'wa':'dg'}" data-a="cancelgo" data-v="${b.id}">${to?'Ya, batalkan dan kabari '+esc(k):'Ya, batalkan booking'}</button><button class="btn g" data-a="close">Tidak jadi</button></div>`;
+ $('sheet').classList.add('open')}
+async function cancelGo(id){const b=S.my.find(x=>x.id==id);if(!b)return;const k=cap(b.emp),to=kapTo(b.emp);
+ $('sheet').classList.remove('open');b.reason=cancelReason;
+ let w=null;if(to){try{w=window.open('','_blank');if(w){w.document.write('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mengabari kapster...</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#16110e;color:#f4ead6;font-family:system-ui,sans-serif;text-align:center"><div><div style="width:46px;height:46px;border:4px solid #3a2e22;border-top-color:#25d366;border-radius:50%;margin:0 auto 16px;animation:s 1s linear infinite"></div><b style="font-size:18px">Menyiapkan WhatsApp '+esc(k)+'...</b></div><style>@keyframes s{to{transform:rotate(360deg)}}</style></body>');w.document.close()}}catch(e){w=null}}
+ const c={k,name:b.name,wa:!!to,cancel:true};sendUI('saving',c);
+ let msg='';
+ if(!b.token)msg='Booking ini tidak bisa dibatalkan online. Hubungi kapster lewat WhatsApp.';
+ else{const{error}=await sb.rpc('cancel_my_booking',{p_id:b.id,p_token:b.token});
+  if(error)msg=error.code==='P0001'?error.message:(error.code==='PGRST202'||/could not find|schema cache/i.test(error.message||''))?'Fitur batal belum aktif di server. Hubungi kapster lewat WhatsApp.':'Gagal membatalkan. Periksa koneksi lalu coba lagi.'}
+ if(msg){sendUI(0);if(w){try{w.close()}catch(x){}}err('');renderMy();toastMy(msg);return}
+ b.status='batal';saveMy();S.qFor=null;
+ if(w&&to){try{w.location.href=waLink(to,myMsg(b,'cancel',b.reason))}catch(e){try{w.close()}catch(x){}}}else if(w){try{w.close()}catch(x){}}
+ sendUI('fin',c);await new Promise(r=>setTimeout(r,1300));sendUI(0);
+ S.view='my';render();scrollTo(0,0);const o=S.outlet;if(o)loadQueue(o)}
+let tmy;function toastMy(m){let t=$('tmy');if(!t){t=document.createElement('div');t.id='tmy';t.setAttribute('role','alert');t.style.cssText='position:fixed;left:16px;right:16px;bottom:24px;max-width:508px;margin:auto;background:#3a201e;border:1px solid #5a2a26;color:#f4c4bf;padding:13px 16px;border-radius:14px;z-index:70;font-weight:500';document.body.appendChild(t)}
+ t.textContent=m;t.style.display='block';clearTimeout(tmy);tmy=setTimeout(()=>t.style.display='none',7000)}
 function saveIcs(){const o=S.outlet,st=o.slot_minutes||30,[y,m,d]=S.date.split('-'),s=mins(S.time),f=t=>`${y}${m}${d}T${pad(t/60|0)}${pad(t%60)}00`,e=x=>String(x).replace(/([,;])/g,'\\$1');
  const t=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//GC Barber//Booking//ID','BEGIN:VEVENT','UID:'+S.done.ref+'@gcbarber','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','DTSTART:'+f(s),'DTEND:'+f(s+st),
  'SUMMARY:'+e(S.service.name+' di '+o.name),'LOCATION:'+e(o.address||o.name),'DESCRIPTION:'+e('Kapster '+cap(S.emp)+'. Nomor booking '+S.done.ref),'BEGIN:VALARM','TRIGGER:-PT1H','ACTION:DISPLAY','DESCRIPTION:Booking GC Barber 1 jam lagi','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
@@ -391,12 +509,18 @@ document.addEventListener('click',async e=>{
  if(a==='sheet')return openSheet();
  if(a==='copy'){const o=S.outlet||S.outlets[0];try{await navigator.clipboard.writeText(o.address||'');b.textContent='Tersalin'}catch(x){b.textContent='Salin manual'}return}
  if(a==='ics')return saveIcs();
- if(a==='again')return location.reload();
+ if(a==='again')return resetFlow();
+ if(a==='vflow'){if(S.done)return resetFlow();S.view='flow';render();return scrollTo(0,0)}
+ if(a==='vmy'){S.view='my';render();scrollTo(0,0);return refreshMy()}
+ if(a==='find')return findBooking(b);
+ if(a==='cancel')return openCancel(+v);
+ if(a==='reason'){cancelReason=cancelReason===v?'':v;document.querySelectorAll('.rs button').forEach(x=>x.classList.toggle('on',x.dataset.v===cancelReason));return}
+ if(a==='cancelgo')return cancelGo(+v);
  if(a==='outlet'){S.outlet=S.outlets.find(o=>o.id==v);S.date='';S.time='';return render()}
  if(a==='service'){S.service=S.services.find(o=>o.id==v);return render()}
  if(a==='emp'){S.emp=v;S.time='';S.taken=[];return render()}
- if(a==='date'){S.date=v;S.time='';markDates();paintSlots();const my=v;await loadTaken();if(S.date===my)paintSlots();return}
- if(a==='time'){S.time=v;err('');paintSlots()}
+ if(a==='date'){S.date=v;S.time='';saveState();markDates();paintSlots();const my=v;await loadTaken();if(S.date===my)paintSlots();return}
+ if(a==='time'){S.time=v;err('');saveState();paintSlots()}
 });
 $('bk').onclick=()=>{S.i--;render();scrollTo(0,0)};
 $('nx').onclick=async()=>{const k=flow()[S.i];
@@ -408,6 +532,8 @@ $('nx').onclick=async()=>{const k=flow()[S.i];
  if(k==='ok')return submit();
  S.i++;render();scrollTo(0,0)};
 
+document.addEventListener('input',e=>{if(e.target.id==='nm'){S.name=e.target.value;saveState()}if(e.target.id==='hp'){S.phone=e.target.value;saveState()}});
+setInterval(()=>{if(S.view==='my'&&!document.hidden)refreshMy()},60000);
 setInterval(tick,15000);
 setInterval(()=>{const o=S.outlet||(S.outlets.length===1?S.outlets[0]:null);if(o&&!document.hidden){loadQueue(o);hero()}},60000);
 async function loadEmps(){
@@ -416,6 +542,7 @@ async function loadEmps(){
  const f=await sb.from('employees').select('name').eq('active',true).order('name');
  return(f.data||[]).map(e=>({name:e.name,wa:''}))}
 (async function init(){
+ loadMy();
  try{const c=JSON.parse(localStorage.getItem('gc_cust')||'null');if(c){S.name=c.n||'';S.phone=c.p||''}}catch(e){}
  const[o,s,m,w]=await Promise.all([sb.from('outlets').select('*').order('id'),sb.from('services').select('*').order('price'),loadEmps(),sb.from('settings').select('value').eq('key','wa_number').maybeSingle()]);
  if(o.error||s.error){$('foot').style.display='none';hero();return $('v').innerHTML='<p class="hint">Data tidak bisa dimuat. Periksa koneksi lalu <a href="" style="color:var(--brass)">muat ulang</a>.</p>'}
@@ -423,5 +550,5 @@ async function loadEmps(){
  const n=String(w.data&&w.data.value||'').replace(/\D/g,'');S.wa=n.startsWith('0')?'62'+n.slice(1):n;
  if(!S.outlets.length){$('foot').style.display='none';hero();return $('v').innerHTML='<p class="hint">Lokasi belum diatur. Owner bisa mengaturnya di halaman admin.</p>'}
  if(S.outlets.length===1)S.outlet=S.outlets[0];
- render()})();
+ restore();render();refreshMy()})();
 </script></body></html>
