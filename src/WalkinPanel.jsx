@@ -3,6 +3,8 @@ import { UserPlus, Play, CheckCircle, X, RefreshCw, Users, Scissors } from 'luci
 
 // Menu khusus pelanggan walk-in (datang langsung ke toko).
 // Jumlah antrian tampil otomatis di halaman booking pelanggan (tanpa nama).
+const menitAntara = (a, b) => (a && b ? Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000)) : null);
+const fmtMenit = (m) => (m == null ? '-' : m < 60 ? `${m} menit` : `${Math.floor(m / 60)} jam ${m % 60} menit`);
 const jam = (iso) => {
   try { return new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
 };
@@ -11,22 +13,30 @@ export default function WalkinPanel({ supabase, employees = [], defaultEmployee 
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [missing, setMissing] = useState(false);
+  const [errMsg, setErrMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
   const [pick, setPick] = useState(defaultEmployee || '');
   const alive = useRef(true);
+  const hasDur = useRef(true);
+  const [, tick] = useState(0);
 
   const aktif = employees.filter(e => e.active);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase
+    const q = (cols) => supabase
       .from('walkin_queue')
-      .select('id,customer,employee,status,created_at,day')
+      .select(cols)
       .gte('created_at', new Date(Date.now() - 36 * 3600 * 1000).toISOString())
       .order('id', { ascending: true });
+    let { data, error } = await q('id,customer,employee,status,created_at,day,started_at,finished_at');
+    if (error && /started_at|finished_at|42703/.test((error.code || '') + (error.message || ''))) {
+      hasDur.current = false; // kolom durasi belum ada: pakai mode lama
+      ({ data, error } = await q('id,customer,employee,status,created_at,day'));
+    } else if (!error) { hasDur.current = true; }
     if (!alive.current) return;
     setLoading(false);
-    if (error) { setMissing(true); return; }
+    if (error) { setMissing(true); setErrMsg([error.code, error.message].filter(Boolean).join(' - ')); return; }
     setMissing(false);
     // hanya antrian hari ini (zona waktu Jakarta)
     const today = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
@@ -37,7 +47,8 @@ export default function WalkinPanel({ supabase, employees = [], defaultEmployee 
     alive.current = true;
     load();
     const t = setInterval(() => { if (!document.hidden) load(); }, 10000);
-    return () => { alive.current = false; clearInterval(t); };
+    const t2 = setInterval(() => tick(n => n + 1), 30000); // segarkan hitungan menit
+    return () => { alive.current = false; clearInterval(t); clearInterval(t2); };
   }, [load]);
 
   const tambah = async () => {
@@ -57,8 +68,14 @@ export default function WalkinPanel({ supabase, employees = [], defaultEmployee 
   const ubah = async (id, status) => {
     if (busy) return;
     setBusy(true);
-    const { error } = await supabase.from('walkin_queue')
-      .update({ status, updated_at: new Date().toISOString() }).eq('id', id);
+    const nowIso = new Date().toISOString();
+    const patch = { status, updated_at: nowIso };
+    if (hasDur.current) {
+      const cur = rows.find(r => r.id === id) || {};
+      if (status === 'serving') patch.started_at = nowIso;
+      if (status === 'done') { patch.finished_at = nowIso; if (!cur.started_at) patch.started_at = nowIso; }
+    }
+    const { error } = await supabase.from('walkin_queue').update(patch).eq('id', id);
     setBusy(false);
     if (error) { alert('Gagal mengubah status: ' + (error.message || 'cek koneksi')); return; }
     load();
@@ -68,6 +85,8 @@ export default function WalkinPanel({ supabase, employees = [], defaultEmployee 
   const serving = rows.filter(r => r.status === 'serving');
   const done = rows.filter(r => r.status === 'done');
   const aktifList = [...serving, ...waiting];
+  const durs = done.map(r => menitAntara(r.started_at, r.finished_at)).filter(m => m != null && m > 0);
+  const rata = durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : null;
 
   if (missing) {
     return (
@@ -77,6 +96,7 @@ export default function WalkinPanel({ supabase, employees = [], defaultEmployee 
           Tabel antrian belum ada di database. Jalankan file <b className="text-white">migrasi-walkin.sql</b> di
           Supabase (SQL Editor), lalu tarik layar untuk menyegarkan.
         </p>
+        {errMsg && <p className="text-[11px] text-red-300 break-words">Detail error: {errMsg}</p>}
         <button onClick={load} className="text-xs font-bold text-amber-400 underline">Coba lagi</button>
       </div>
     );
@@ -152,6 +172,7 @@ export default function WalkinPanel({ supabase, employees = [], defaultEmployee 
                 </p>
                 <p className="text-[11px] text-neutral-400">
                   {r.employee ? <span className="uppercase">{r.employee}</span> : 'Siapa saja'} • masuk {jam(r.created_at)}
+                  {r.status === 'serving' && r.started_at ? <span className="text-sky-400 font-bold"> • mulai {jam(r.started_at)} • {fmtMenit(menitAntara(r.started_at, new Date().toISOString()))}</span> : null}
                 </p>
               </div>
               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${r.status === 'serving' ? 'bg-sky-500/20 text-sky-400' : 'bg-amber-500/20 text-amber-400'}`}>
@@ -180,6 +201,31 @@ export default function WalkinPanel({ supabase, employees = [], defaultEmployee 
             </div>
           </div>
         ))}
+      </div>
+
+      <div className="bg-card border border-line rounded-2xl p-5 shadow-xl space-y-3">
+        <div className="flex justify-between items-center">
+          <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <CheckCircle size={14} className="text-emerald-400" /> Selesai Hari Ini
+          </h3>
+          {rata != null && <span className="text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full">Rata-rata {fmtMenit(rata)}</span>}
+        </div>
+        {done.length === 0 && <p className="text-xs text-neutral-500">Belum ada walk-in yang selesai.</p>}
+        {[...done].reverse().map(r => {
+          const m = menitAntara(r.started_at, r.finished_at);
+          return (
+            <div key={r.id} className="bg-inner border border-neutral-800 rounded-xl p-3 flex justify-between items-center gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-white truncate">{r.customer}</p>
+                <p className="text-[11px] text-neutral-400">
+                  {r.employee ? <span className="uppercase">{r.employee}</span> : 'Siapa saja'}
+                  {r.started_at ? ` • ${jam(r.started_at)} - ${jam(r.finished_at)}` : ''}
+                </p>
+              </div>
+              <span className="text-xs font-black text-emerald-400 whitespace-nowrap">{m != null ? fmtMenit(m) : '-'}</span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
