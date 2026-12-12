@@ -372,7 +372,7 @@ function paintWalk(){const t=$('wtile');if(!t)return;const w=S.walk;
  const wait=w.reduce((a,x)=>a+x.waiting,0),srv=w.reduce((a,x)=>a+x.serving,0);
  t.style.display='block';$('wn').innerHTML=`${wait+srv} <small>orang</small>`;
  $('wd').textContent=wait+srv?`${wait} menunggu, ${srv} sedang dicukur. Jam bisa lebih lama dari biasanya.`:'Tidak ada pelanggan walk-in, toko lega'}
-async function loadWalk(){sb.rpc('walkin_list').then(r=>{S.wlist=(!r.error&&Array.isArray(r.data))?r.data.map(x=>({employee:String(x.employee||'').toLowerCase(),status:x.status,jam:x.jam})):[];if($('slots'))paintSlots()});
+async function loadWalk(){sb.rpc('walkin_list').then(r=>{S.wlist=(!r.error&&Array.isArray(r.data))?r.data.map(x=>({employee:String(x.employee||'').toLowerCase(),status:x.status,jam:x.jam,mulai:x.mulai||'',menit:x.menit==null?null:Number(x.menit)})):[];if($('slots'))paintSlots()});
  const{data,error}=await sb.rpc('walkin_info');
  S.walk=error?'na':(data||[]).map(x=>({employee:String(x.employee||'').toLowerCase(),waiting:Number(x.waiting),serving:Number(x.serving)}));paintWalk();paintBits()}
 function paintQueue(){paintBits();paintWalk();const n=$('qn'),d=$('qd');if(!n)return;const q=S.queue;
@@ -415,7 +415,7 @@ async function loadTaken(){S.taken=[];if(!S.emp||!S.date)return;const{data}=awai
 function jadwalBox(){const k=String(S.emp||'').toLowerCase(),isT=S.date===today();
  const bk=[...S.taken].sort(),wk=isT?S.wlist.filter(x=>x.employee===k||x.employee===''):[];
  const bc=bk.length?bk.map(t=>`<span class="chip p">${t}</span>`).join(''):'<span class="hint" style="margin:0">Belum ada booking</span>';
- const wc=!isT?'':wk.length?wk.map(x=>`<span class="chip">${x.jam} · ${x.status==='serving'?'sedang dicukur':'menunggu'}</span>`).join(''):'<span class="hint" style="margin:0">Tidak ada walk-in</span>';
+ const wc=!isT?'':wk.length?wk.map(x=>`<span class="chip">${x.jam} · ${x.status==='serving'?'sedang dicukur'+(x.menit!=null?' '+x.menit+' mnt':''):'menunggu'}</span>`).join(''):'<span class="hint" style="margin:0">Tidak ada walk-in</span>';
  return `<div class="note" style="margin:0 0 6px;background:var(--card);border-color:var(--line);color:var(--cream)"><b>Jadwal terisi, ${esc(cap(S.emp))}</b><div style="margin-top:8px;color:var(--mute);font-size:12.5px">Booking pada jam</div><div class="chips" style="margin:4px 0 8px">${bc}</div>${isT?`<div style="color:var(--mute);font-size:12.5px">Walk-in di toko (jam masuk)</div><div class="chips" style="margin:4px 0 0">${wc}</div><div class="hint" style="margin:6px 0 0">Walk-in dilayani bergantian, pilih jam booking yang tidak berdekatan.</div>`:''}</div>`}
 function paintSlots(){const el=$('slots');if(!el)return;
  if(!S.date){el.innerHTML='<p class="hint">Belum ada tanggal yang tersedia. Coba lagi nanti atau hubungi barber.</p>';return}
