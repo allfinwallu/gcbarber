@@ -1,0 +1,11 @@
+<!doctype html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QR Booking GC Barber</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>body{margin:0;background:#0a0a0a;color:#fff;font-family:system-ui,sans-serif;text-align:center;padding:24px}
+.poster{background:#fff;color:#000;max-width:360px;margin:16px auto;padding:28px 20px;border-radius:18px}.poster h1{margin:0;font-size:26px}.poster p{margin:6px 0 16px;color:#444}
+#qr{display:inline-block;padding:10px;background:#fff}input{width:100%;max-width:360px;padding:10px;border-radius:8px;border:1px solid #444;background:#141414;color:#fff}
+button{padding:12px 24px;border:0;border-radius:10px;background:#d4af37;font-weight:700;margin-top:10px}@media print{body{background:#fff;padding:0}.no{display:none}}</style></head><body>
+<div class="no"><p>Alamat halaman booking (otomatis, bisa diganti):</p><input id="u"></div>
+<div class="poster"><h1>✂ GC BARBER</h1><p>Scan untuk booking tanpa antre</p><div id="qr"></div><p style="margin:12px 0 0;font-size:13px">Pilih layanan • kapster • jam</p></div>
+<button class="no" onclick="print()">Cetak / Simpan PDF</button>
+<script>const u=document.getElementById('u');u.value=location.origin+'/booking.html';let q;
+function d(){document.getElementById('qr').innerHTML='';q=new QRCode(document.getElementById('qr'),{text:u.value,width:240,height:240,correctLevel:QRCode.CorrectLevel.M})}u.oninput=d;d()</script></body></html>

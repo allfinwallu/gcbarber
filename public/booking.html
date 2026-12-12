@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Booking GC Barber</title><meta name="theme-color" content="#0a0a0a">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a0a0a;color:#fff;font-family:system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:16px 16px 90px}h1{font-size:20px;margin:0;color:#d4af37}
+.sub{color:#999;font-size:13px;margin:2px 0 14px}.bar{display:flex;gap:4px;margin-bottom:16px}
+.bar i{flex:1;height:4px;border-radius:2px;background:#262626}.bar i.on{background:#d4af37}
+h2{font-size:16px;margin:0 0 10px}#map{height:230px;border-radius:12px;margin-bottom:10px;border:1px solid #262626}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#141414;border:1px solid #262626;border-radius:12px;padding:13px;margin-bottom:8px;cursor:pointer}
+.item.sel{border-color:#d4af37;background:#1d1a0f}.item small{color:#999;display:block;font-size:12px;margin-top:2px}.price{color:#d4af37;font-weight:700;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.slot{padding:10px 0;text-align:center;border-radius:10px;background:#141414;border:1px solid #262626;font-size:14px;cursor:pointer}
+.slot.sel{background:#d4af37;color:#000;font-weight:700}.slot.off{opacity:.3;text-decoration:line-through;pointer-events:none}
+input{width:100%;padding:13px;border-radius:10px;border:1px solid #262626;background:#141414;color:#fff;font-size:15px;margin-bottom:10px}
+.foot{position:fixed;left:0;right:0;bottom:0;background:#0a0a0aee;border-top:1px solid #262626;padding:12px 16px}
+.foot div{max-width:480px;margin:auto;display:flex;gap:8px}
+button{flex:1;padding:14px;border:0;border-radius:12px;font-size:15px;font-weight:700;background:#d4af37;color:#000;cursor:pointer}
+button.g{background:#262626;color:#fff;flex:.4}button:disabled{opacity:.4}
+.sum{background:#141414;border:1px solid #262626;border-radius:12px;padding:14px;line-height:1.8;font-size:14px}.sum b{color:#d4af37}
+.err{color:#ff6b6b;font-size:13px;margin:8px 0}.ok{text-align:center;padding-top:30px}.ok .c{font-size:54px}
+</style></head><body><main>
+<h1>✂ GC Barber</h1><p class="sub">Booking online — pilih lokasi, layanan, kapster & jam</p>
+<div class="bar" id="bar"></div><div id="v"></div><div class="err" id="err"></div></main>
+<div class="foot" id="foot"><div><button class="g" id="bk">Kembali</button><button id="nx">Lanjut</button></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// Memakai database yang SAMA dengan aplikasi kasir (kunci anon memang publik; keamanan diatur RLS)
+const sb=supabase.createClient('https://vezwrqepspisxeinyffi.supabase.co','sb_publishable_A52DUTcMdtX5wYJkBk3j1A_mCroxKK8');
+const S={step:0,outlets:[],services:[],emps:[],outlet:null,service:null,emp:null,date:'',time:'',name:'',phone:'',taken:[],wa:'',done:false};
+const $=id=>document.getElementById(id),rp=n=>'Rp'+Number(n).toLocaleString('id-ID'),cap=s=>s.replace(/\b\w/g,c=>c.toUpperCase());
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const STEPS=['Lokasi','Layanan','Kapster','Jam','Data'];let map;
+function slots(){const o=S.outlet;if(!o)return[];const [h1,m1]=o.open_time.split(':').map(Number),[h2,m2]=o.close_time.split(':').map(Number);
+ const r=[];for(let t=h1*60+m1;t<h2*60+m2;t+=30)r.push(String(t/60|0).padStart(2,'0')+':'+String(t%60).padStart(2,'0'));
+ if(S.date===today()){const n=new Date(),m=n.getHours()*60+n.getMinutes()+15;return r.filter(x=>+x.slice(0,2)*60+ +x.slice(3)>m)}return r}
+async function loadTaken(){S.taken=[];if(!S.emp||!S.date)return;const{data}=await sb.rpc('booked_slots',{p_date:S.date,p_employee:S.emp});S.taken=(data||[]).map(r=>r.slot)}
+function render(){
+ $('bar').innerHTML=STEPS.map((_,i)=>`<i class="${i<=S.step?'on':''}"></i>`).join('');$('err').textContent='';
+ const v=$('v');if(S.done){$('foot').style.display='none';const o=S.outlet;
+  const msg=encodeURIComponent(`Halo GC Barber, saya booking:\n${S.service.name} (${rp(S.service.price)})\nKapster: ${cap(S.emp)}\n${S.date} jam ${S.time}\nNama: ${S.name}`);
+  v.innerHTML=`<div class="ok"><div class="c">✅</div><h2>Booking tercatat!</h2><p class="sub">${S.date} • ${S.time} • ${cap(S.emp)}<br>${S.service.name} — ${rp(S.service.price)}<br>Bayar di tempat (tunai / QRIS).</p>
+  <button onclick="location.href='https://wa.me/${S.wa}?text=${msg}'">Konfirmasi via WhatsApp</button></div>`;return}
+ $('bk').style.visibility=S.step?'visible':'hidden';$('nx').textContent=S.step==4?'Booking Sekarang':'Lanjut';
+ if(S.step==0){v.innerHTML=`<h2>Pilih lokasi</h2><div id="map"></div>`+S.outlets.map(o=>`<div class="item ${S.outlet?.id==o.id?'sel':''}" onclick="pick('outlet',${o.id})"><div>${o.name}<small>${o.address||''} • buka ${o.open_time}–${o.close_time}</small></div></div>`).join('');initMap()}
+ if(S.step==1)v.innerHTML=`<h2>Pilih layanan</h2>`+S.services.map(x=>`<div class="item ${S.service?.id==x.id?'sel':''}" onclick="pick('service',${x.id})"><div>${x.name}</div><div class="price">${rp(x.price)}</div></div>`).join('');
+ if(S.step==2)v.innerHTML=`<h2>Pilih kapster</h2>`+S.emps.map(e=>`<div class="item ${S.emp==e.name?'sel':''}" onclick="pick('emp','${e.name}')"><div>✂ ${cap(e.name)}</div></div>`).join('');
+ if(S.step==3){v.innerHTML=`<h2>Mau jam berapa?</h2><input type="date" id="dt" min="${today()}" value="${S.date}"><div class="grid" id="gr"></div>`;
+  $('dt').onchange=async e=>{S.date=e.target.value;S.time='';await loadTaken();grid()};grid()}
+ if(S.step==4)v.innerHTML=`<h2>Data kamu</h2><input id="nm" placeholder="Nama" value="${S.name}"><input id="hp" type="tel" placeholder="No. WhatsApp" value="${S.phone}">
+  <div class="sum">📍 ${S.outlet.name}<br>✂ ${S.service.name} — <b>${rp(S.service.price)}</b><br>👤 ${cap(S.emp)}<br>🕐 ${S.date} • ${S.time}</div>`}
+function grid(){if(!$('gr'))return;$('gr').innerHTML=S.date?slots().map(t=>`<div class="slot ${S.taken.includes(t)?'off':''} ${S.time==t?'sel':''}" onclick="S.time='${t}';grid()">${t}</div>`).join(''):'<p class="sub">Pilih tanggal dulu</p>'}
+function initMap(){if(map){map.remove();map=null}map=L.map('map').setView([S.outlet?.lat||S.outlets[0].lat,S.outlet?.lng||S.outlets[0].lng],14);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+ S.outlets.forEach(o=>L.marker([o.lat,o.lng]).addTo(map).bindPopup(`<b>${o.name}</b><br>${o.address||''}<br><a target="_blank" href="https://www.google.com/maps?q=${o.lat},${o.lng}">Buka Google Maps</a>`).on('click',()=>pick('outlet',o.id)))}
+async function pick(k,v){if(k=='outlet')S.outlet=S.outlets.find(o=>o.id==v);if(k=='service')S.service=S.services.find(o=>o.id==v);if(k=='emp'){S.emp=v;S.time='';S.taken=[]}render()}
+$('bk').onclick=()=>{S.step--;render()};
+$('nx').onclick=async()=>{const e=$('err');
+ if(S.step==0&&!S.outlet)return e.textContent='Pilih lokasi dulu';if(S.step==1&&!S.service)return e.textContent='Pilih layanan dulu';if(S.step==2&&!S.emp)return e.textContent='Pilih kapster dulu';
+ if(S.step==3){if(!S.date||!S.time)return e.textContent='Pilih tanggal dan jam';await loadTaken();if(S.taken.includes(S.time)){S.time='';render();S.step=3;grid();return e.textContent='Jam itu baru saja terisi, pilih jam lain'}}
+ if(S.step==4){S.name=$('nm').value.trim();S.phone=$('hp').value.replace(/[^\d+]/g,'');if(S.name.length<2||S.phone.length<8)return e.textContent='Isi nama dan nomor WhatsApp dengan benar';
+  $('nx').disabled=true;const{error}=await sb.from('bookings').insert({outlet_id:S.outlet.id,date:S.date,slot:S.time,employee:S.emp,service:S.service.name,price:S.service.price,customer:S.name,phone:S.phone});$('nx').disabled=false;
+  if(error){if(error.code=='23505'){S.step=3;S.time='';await loadTaken();render();return $('err').textContent='Jam itu baru saja diambil orang lain, pilih jam lain'}return e.textContent='Gagal menyimpan, coba lagi'}
+  S.done=true;return render()}
+ S.step++;if(S.step==3)S.date=S.date||today();render();if(S.step==3){await loadTaken();grid()}};
+(async()=>{const[o,s,m,w]=await Promise.all([sb.from('outlets').select('*').order('id'),sb.from('services').select('*').order('price'),sb.from('employees').select('name').eq('active',true).order('name'),sb.from('settings').select('value').eq('key','wa_number').maybeSingle()]);
+ S.outlets=o.data||[];S.services=s.data||[];S.emps=m.data||[];let n=String(w.data?.value||'').replace(/\D/g,'');S.wa=n.startsWith('0')?'62'+n.slice(1):n;
+ if(!S.outlets.length)return $('v').innerHTML='<p class="sub">Lokasi belum diatur. Jalankan migrasi-booking.sql.</p>';
+ if(S.outlets.length==1)S.outlet=S.outlets[0];render()})();
+</script></body></html>
