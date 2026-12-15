@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import KantorAI, { OfficeIcon } from './KantorAI';
+import GroupChat from './GroupChat';
 import { useOfficeEvents } from './useOfficeEvents';
 import QrisPanel from './QrisPanel';
 import WalkinPanel from './WalkinPanel';
@@ -4287,6 +4288,7 @@ export default function App() {
       {/* ASISTEN AI + KANTOR AI */}
       {(role === 'owner' || role === 'karyawan') && (
         <>
+          <GroupChat me={role === 'karyawan' ? selectedEmployee : 'owner'} hideButton={showOffice} />
           {!showOffice && (
             <button
               onClick={() => setShowOffice(true)}
