@@ -47,6 +47,7 @@ if (!mf.includes('QrisNotificationService')) {
     'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
     'android.permission.SYSTEM_ALERT_WINDOW',
     'android.permission.RECEIVE_BOOT_COMPLETED',
+    'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
   ];
   const baru = izin.filter((i) => !m.includes(i));
   if (baru.length) {
