@@ -132,6 +132,32 @@ final class QrisAlerter {
         }
     }
 
+    /** Kapster selesai mencatat transaksi: bunyi "ting" lalu kalimat (nama, layanan, nominal). */
+    void umumkanTransaksi(String clientId, String kalimat) {
+        long now = System.currentTimeMillis();
+        synchronized (sudahId) {
+            if (sudahId.containsKey(clientId)) return;
+            sudahId.put(clientId, now);
+        }
+        tahan(90_000L);
+        try {
+            ex.execute(() -> {
+                Object fokus = mintaFokus();
+                try {
+                    putar("public/sounds/ting.wav", 2500);
+                    bicara(kalimat);
+                } catch (Throwable t) {
+                    Log.e(TAG, "umumkanTransaksi gagal", t);
+                } finally {
+                    lepasFokus(fokus);
+                    lepas();
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            lepas();
+        }
+    }
+
     /** Dipakai plugin (ii.speak dari JS). Selesai setelah ucapan selesai. */
     void bicaraSaja(String teks, Runnable selesai) {
         tahan(45_000L);

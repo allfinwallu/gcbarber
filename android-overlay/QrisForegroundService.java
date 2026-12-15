@@ -27,7 +27,11 @@ import androidx.core.content.ContextCompat;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.TimeZone;
 import java.util.concurrent.TimeUnit;
 
@@ -50,6 +54,7 @@ public class QrisForegroundService extends Service {
     private static final String SUPABASE_REF = "vezwrqepspisxeinyffi";
     private static final String SUPABASE_KEY = "sb_publishable_A52DUTcMdtX5wYJkBk3j1A_mCroxKK8";
     private static final String TOPIC = "realtime:public:qris_masuk";
+    private static final String TOPIC_TX = "realtime:public:transactions";
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private OkHttpClient http;
@@ -60,6 +65,8 @@ public class QrisForegroundService extends Service {
     private PowerManager.WakeLock wl;
     private ConnectivityManager cm;
     private ConnectivityManager.NetworkCallback netCb;
+    private final List<JSONObject> bufTx = new ArrayList<>();
+    private final Runnable umumkanTx = this::umumkanTransaksiBuffer;
 
     public static void mulai(Context c) {
         try {
@@ -226,14 +233,8 @@ public class QrisForegroundService extends Service {
         ws = http.newWebSocket(new Request.Builder().url(url).build(), new WebSocketListener() {
             @Override public void onOpen(WebSocket w, Response r) {
                 try {
-                    JSONObject pg = new JSONObject()
-                            .put("event", "INSERT").put("schema", "public").put("table", "qris_masuk");
-                    JSONObject cfg = new JSONObject()
-                            .put("broadcast", new JSONObject().put("ack", false).put("self", false))
-                            .put("presence", new JSONObject().put("key", ""))
-                            .put("postgres_changes", new org.json.JSONArray().put(pg))
-                            .put("private", false);
-                    kirim(w, TOPIC, "phx_join", new JSONObject().put("config", cfg));
+                    gabung(w, TOPIC, "qris_masuk");
+                    gabung(w, TOPIC_TX, "transactions");
                     gagalBeruntun = 0;
                     main.removeCallbacks(heartbeat);
                     main.postDelayed(heartbeat, 25_000L);
@@ -251,7 +252,11 @@ public class QrisForegroundService extends Service {
                     if ("postgres_changes".equals(ev) && payload != null) {
                         JSONObject data = payload.optJSONObject("data");
                         if (data != null && "INSERT".equals(data.optString("type"))) {
-                            tangani(data.optJSONObject("record"));
+                            if ("transactions".equals(data.optString("table"))) {
+                                tanganiTransaksi(data.optJSONObject("record"));
+                            } else {
+                                tangani(data.optJSONObject("record"));
+                            }
                         }
                     } else if ("phx_reply".equals(ev) && payload != null
                             && "error".equals(payload.optString("status"))) {
@@ -273,6 +278,17 @@ public class QrisForegroundService extends Service {
         });
     }
 
+    private void gabung(WebSocket w, String topic, String tabel) throws Exception {
+        JSONObject pg = new JSONObject()
+                .put("event", "INSERT").put("schema", "public").put("table", tabel);
+        JSONObject cfg = new JSONObject()
+                .put("broadcast", new JSONObject().put("ack", false).put("self", false))
+                .put("presence", new JSONObject().put("key", ""))
+                .put("postgres_changes", new org.json.JSONArray().put(pg))
+                .put("private", false);
+        kirim(w, topic, "phx_join", new JSONObject().put("config", cfg));
+    }
+
     private synchronized void terputus(WebSocket w) {
         if (w != ws) return;
         ws = null;
@@ -291,6 +307,61 @@ public class QrisForegroundService extends Service {
         String cid = rec.optString("client_id", "");
         String id = cid.isEmpty() ? "rt-" + rec.optString("id", String.valueOf(System.nanoTime())) : cid;
         QrisAlerter.get(this).umumkan(id, (long) amt, true);
+    }
+
+    // ---------- transaksi kapster ----------
+
+    /** Transaksi baru dari kapster: ditampung ±1,5 dtk supaya beberapa kepala sekaligus dibacakan satu kali. */
+    private void tanganiTransaksi(JSONObject rec) {
+        if (rec == null) return;
+        if (terlaluLama(rec.optString("created_at", ""))) return;
+        // Catatan QRIS GoPay sudah diumumkan lewat jalur QRIS masuk.
+        if ("QRIS GoPay".equalsIgnoreCase(rec.optString("service", "").trim())) return;
+        synchronized (bufTx) { bufTx.add(rec); }
+        main.removeCallbacks(umumkanTx);
+        main.postDelayed(umumkanTx, 1500L);
+    }
+
+    private void umumkanTransaksiBuffer() {
+        List<JSONObject> salin;
+        synchronized (bufTx) {
+            salin = new ArrayList<>(bufTx);
+            bufTx.clear();
+        }
+        Map<String, List<JSONObject>> perKapster = new LinkedHashMap<>();
+        for (JSONObject r : salin) {
+            String nama = r.optString("employee", "").trim().toLowerCase(java.util.Locale.ROOT);
+            List<JSONObject> l = perKapster.get(nama);
+            if (l == null) { l = new ArrayList<>(); perKapster.put(nama, l); }
+            l.add(r);
+        }
+        for (Map.Entry<String, List<JSONObject>> e : perKapster.entrySet()) {
+            List<JSONObject> l = e.getValue();
+            String nama = e.getKey().isEmpty() ? "Kapster"
+                    : e.getKey().substring(0, 1).toUpperCase(java.util.Locale.ROOT) + e.getKey().substring(1);
+            long total = 0;
+            for (JSONObject r : l) total += (long) r.optDouble("amount", 0);
+            StringBuilder k = new StringBuilder(nama).append(" selesai, ");
+            if (l.size() == 1) {
+                k.append(bersihkanLayanan(l.get(0).optString("service", "layanan")));
+            } else {
+                k.append(QrisAlerter.terbilang(l.size())).append(" layanan");
+            }
+            if (total > 0) {
+                k.append(l.size() == 1 ? ", " : ", total ").append(QrisAlerter.terbilang(total)).append(" rupiah");
+            }
+            String id = "tx-" + l.get(0).optString("id", String.valueOf(System.nanoTime())) + "-" + l.size();
+            QrisAlerter.get(this).umumkanTransaksi(id, k.toString());
+        }
+    }
+
+    /** "Potong + Keramas (2x)" -> "Potong dan Keramas 2 kali" supaya enak dibacakan. */
+    private static String bersihkanLayanan(String s) {
+        String r = s == null ? "" : s;
+        r = r.replaceAll("\\s*\\((\\d+)x\\)", " $1 kali");
+        r = r.replace("+", " dan ").replace("&", " dan ");
+        r = r.replaceAll("\\s+", " ").trim();
+        return r.isEmpty() ? "layanan" : r;
     }
 
     private boolean terlaluLama(String iso) {
