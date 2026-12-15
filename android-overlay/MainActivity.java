@@ -7,12 +7,16 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.WindowManager;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private boolean menungguIzinNotif = false;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(QrisListenerPlugin.class);
@@ -26,19 +30,9 @@ public class MainActivity extends BridgeActivity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == 7001) {
+            menungguIzinNotif = false;
             QrisForegroundService.mulai(this);
-            mintaOverlay();
-        }
-    }
-
-    /** SYSTEM_ALERT_WINDOW: buka halaman "Tampil di atas aplikasi lain" bila belum diizinkan. */
-    private void mintaOverlay() {
-        if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(this)) {
-            try {
-                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" + getPackageName())));
-            } catch (Exception ignored) {
-            }
+            // izin berikutnya diminta di onResume() (dipanggil otomatis setelah dialog tertutup)
         }
     }
 
@@ -46,7 +40,54 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         QrisForegroundService.mulai(this);
+        izinBerikutnya();
+    }
+
+    /**
+     * Meminta izin satu per satu (tidak menumpuk beberapa layar pengaturan sekaligus):
+     * 1) tampil di atas aplikasi lain, 2) abaikan penghemat baterai, 3) notifikasi layar penuh (Android 14+).
+     * Tiap izin paling banyak ditanyakan 3 kali supaya tidak mengganggu kasir.
+     */
+    private void izinBerikutnya() {
+        if (menungguIzinNotif) return;
+        SharedPreferences sp = getSharedPreferences("gcbarber_izin", MODE_PRIVATE);
+
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this) && sp.getInt("ovl_n", 0) < 3) {
+            sp.edit().putInt("ovl_n", sp.getInt("ovl_n", 0) + 1).apply();
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+                return;
+            } catch (Exception ignored) {
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= 23 && !abaikanBaterai() && sp.getInt("bat_n", 0) < 3) {
+            sp.edit().putInt("bat_n", sp.getInt("bat_n", 0) + 1).apply();
+            try {
+                startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName())));
+                return;
+            } catch (Exception e) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                    return;
+                } catch (Exception ignored) {
+                }
+            }
+        }
+
         cekIzinFullScreen();
+    }
+
+    /** Tanpa ini Android (mode Doze) mengabaikan wake lock & memutus internet saat HP diam dengan layar mati. */
+    private boolean abaikanBaterai() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            return pm == null || pm.isIgnoringBatteryOptimizations(getPackageName());
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     /** Aplikasi boleh tampil di atas layar kunci dan menyalakan layar saat dibuka dari notifikasi. */
@@ -63,12 +104,11 @@ public class MainActivity extends BridgeActivity {
 
     /** Android 13+: notifikasi (termasuk yang membangunkan layar) butuh izin dari pengguna. */
     private void mintaIzinNotifikasi() {
-        if (Build.VERSION.SDK_INT < 33) { mintaOverlay(); return; }
+        if (Build.VERSION.SDK_INT < 33) return;
         String izin = "android.permission.POST_NOTIFICATIONS";
         if (ContextCompat.checkSelfPermission(this, izin) != PackageManager.PERMISSION_GRANTED) {
+            menungguIzinNotif = true;
             ActivityCompat.requestPermissions(this, new String[]{izin}, 7001);
-        } else {
-            mintaOverlay();
         }
     }
 

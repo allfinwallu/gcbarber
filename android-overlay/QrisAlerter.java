@@ -23,7 +23,9 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Suara koin + suara "QRIS masuk" + TTS Indonesia, berjalan di thread sendiri (aman saat layar mati). */
 final class QrisAlerter {
@@ -44,6 +46,7 @@ final class QrisAlerter {
     private volatile TextToSpeech tts;
     private volatile boolean ttsSiap = false;
     private volatile CountDownLatch utteranceLatch;
+    private final AtomicInteger tugas = new AtomicInteger();
 
     private QrisAlerter(Context c) {
         ctx = c;
@@ -108,35 +111,58 @@ final class QrisAlerter {
             amtTerakhir = nominal;
             amtWaktu = now;
         }
-        ex.execute(() -> {
-            wl.acquire(60_000L);
-            Object fokus = mintaFokus();
-            try {
-                putar("public/sounds/koin.mp3", 3000);
-                putar("public/sounds/qris-masuk.mp3", 8000);
-                bicara("Pembayaran QRIS masuk sebesar " + terbilang(nominal) + " rupiah");
-            } catch (Throwable t) {
-                Log.e(TAG, "umumkan gagal", t);
-            } finally {
-                lepasFokus(fokus);
-                if (wl.isHeld()) wl.release();
-            }
-        });
+        // Tahan CPU SEKARANG juga (bukan nanti di dalam thread), supaya HP tidak tidur lagi sebelum suara selesai.
+        tahan(90_000L);
+        try {
+            ex.execute(() -> {
+                Object fokus = mintaFokus();
+                try {
+                    putar("public/sounds/koin.mp3", 3000);
+                    putar("public/sounds/qris-masuk.mp3", 8000);
+                    bicara("Pembayaran QRIS masuk sebesar " + terbilang(nominal) + " rupiah");
+                } catch (Throwable t) {
+                    Log.e(TAG, "umumkan gagal", t);
+                } finally {
+                    lepasFokus(fokus);
+                    lepas();
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            lepas();
+        }
     }
 
     /** Dipakai plugin (ii.speak dari JS). Selesai setelah ucapan selesai. */
     void bicaraSaja(String teks, Runnable selesai) {
-        ex.execute(() -> {
-            wl.acquire(30_000L);
-            Object fokus = mintaFokus();
-            try {
-                bicara(teks);
-            } finally {
-                lepasFokus(fokus);
-                if (wl.isHeld()) wl.release();
-                if (selesai != null) selesai.run();
-            }
-        });
+        tahan(45_000L);
+        try {
+            ex.execute(() -> {
+                Object fokus = mintaFokus();
+                try {
+                    bicara(teks);
+                } finally {
+                    lepasFokus(fokus);
+                    lepas();
+                    if (selesai != null) selesai.run();
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            lepas();
+            if (selesai != null) selesai.run();
+        }
+    }
+
+    /** Wake lock dengan hitungan tugas: baru dilepas kalau semua pengumuman yang antre sudah selesai. */
+    private void tahan(long ms) {
+        tugas.incrementAndGet();
+        try { wl.acquire(ms); } catch (Exception ignored) {}
+    }
+
+    private void lepas() {
+        if (tugas.decrementAndGet() <= 0) {
+            tugas.set(0);
+            try { if (wl.isHeld()) wl.release(); } catch (Exception ignored) {}
+        }
     }
 
     // ---------- audio ----------
@@ -174,6 +200,7 @@ final class QrisAlerter {
         MediaPlayer mp = new MediaPlayer();
         try {
             CountDownLatch l = new CountDownLatch(1);
+            mp.setWakeMode(ctx, PowerManager.PARTIAL_WAKE_LOCK);
             mp.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
@@ -203,26 +230,34 @@ final class QrisAlerter {
         }
     }
 
+    private boolean tungguTts(long ms) throws InterruptedException {
+        long batas = System.currentTimeMillis() + ms;
+        while (!ttsSiap && System.currentTimeMillis() < batas) Thread.sleep(100);
+        return ttsSiap;
+    }
+
+    /** Mesin TTS sering dimatikan sistem saat HP tidur: kalau gagal, sambungkan ulang lalu coba sekali lagi. */
     private void bicara(String teks) {
         try {
-            long batas = System.currentTimeMillis() + 4000;
-            while (!ttsSiap && System.currentTimeMillis() < batas) Thread.sleep(100);
-            if (!ttsSiap) {
-                initTts();
-                batas = System.currentTimeMillis() + 4000;
-                while (!ttsSiap && System.currentTimeMillis() < batas) Thread.sleep(100);
-            }
-            if (!ttsSiap) return;
-            CountDownLatch l = new CountDownLatch(1);
-            utteranceLatch = l;
-            Bundle p = new Bundle();
-            p.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
-            int r = tts.speak(teks, TextToSpeech.QUEUE_FLUSH, p, "gc-" + System.nanoTime());
-            if (r != TextToSpeech.SUCCESS) {
-                initTts();
+            for (int i = 0; i < 2; i++) {
+                if (!tungguTts(4000)) {
+                    initTts();
+                    if (!tungguTts(5000)) continue;
+                }
+                CountDownLatch l = new CountDownLatch(1);
+                utteranceLatch = l;
+                Bundle p = new Bundle();
+                p.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
+                int r = tts.speak(teks, TextToSpeech.QUEUE_FLUSH, p, "gc-" + System.nanoTime());
+                if (r != TextToSpeech.SUCCESS) {
+                    initTts();
+                    continue;
+                }
+                l.await(15, TimeUnit.SECONDS);
                 return;
             }
-            l.await(15, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         } catch (Exception e) {
             Log.w(TAG, "bicara gagal: " + e);
         }

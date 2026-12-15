@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
+import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import androidx.core.app.NotificationCompat;
@@ -58,22 +59,24 @@ public class QrisNotificationService extends NotificationListenerService {
             while (it.hasNext()) if (now - it.next().getValue() > JENDELA_MS) it.remove();
         }
 
-        JSONObject o = QrisStore.add(getApplicationContext(), pkg, judul, isi, now);
-        if (o != null) {
-            Long nominal = QrisParser.nominal(judul, isi);
-            if (nominal != null) {
-                QrisAlerter.get(getApplicationContext()).umumkan("qris-" + o.optString("id"), nominal, false);
-            }
-            QrisListenerPlugin.kirim(o);
-            bangunkanLayar(judul, isi);
+        Context app = getApplicationContext();
+        JSONObject o = QrisStore.add(app, pkg, judul, isi, now);
+
+        // Suara & layar TIDAK boleh bergantung pada keberhasilan menyimpan antrean.
+        Long nominal = QrisParser.nominal(judul, isi);
+        if (nominal != null) {
+            String idUnik = o != null ? o.optString("id") : String.valueOf(now);
+            QrisAlerter.get(app).umumkan("qris-" + idUnik, nominal, false);
         }
+        if (o != null) QrisListenerPlugin.kirim(o);
+        bangunkanLayar(judul, isi);
     }
 
     /** Menyalakan layar yang sedang mati/terkunci lalu menampilkan aplikasi kasir. */
     private void bangunkanLayar(String judul, String isi) {
         Context ctx = getApplicationContext();
 
-        // 1) Nyalakan layar (tertahan 10 detik lalu dilepas otomatis)
+        // 1) Nyalakan layar (tertahan 15 detik lalu dilepas otomatis)
         try {
             PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
             if (pm != null) {
@@ -81,8 +84,8 @@ public class QrisNotificationService extends NotificationListenerService {
                     PowerManager.SCREEN_BRIGHT_WAKE_LOCK
                         | PowerManager.ACQUIRE_CAUSES_WAKEUP
                         | PowerManager.ON_AFTER_RELEASE,
-                    "gcbarber:qris");
-                wl.acquire(10000);
+                    "gcbarber:layar");
+                wl.acquire(15000);
             }
         } catch (Exception ignored) {
         }
@@ -92,15 +95,17 @@ public class QrisNotificationService extends NotificationListenerService {
             | Intent.FLAG_ACTIVITY_SINGLE_TOP
             | Intent.FLAG_ACTIVITY_CLEAR_TOP);
 
-        // 2) Android 9 ke bawah: layanan boleh langsung membuka aplikasi
-        if (Build.VERSION.SDK_INT < 29) {
+        // 2) Android 9 ke bawah, atau Android 10+ yang sudah diberi izin "Tampil di atas aplikasi lain":
+        //    boleh langsung membuka aplikasi dari latar belakang (ini yang paling andal saat layar mati).
+        boolean bolehLangsung = Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(ctx);
+        if (bolehLangsung) {
             try {
                 ctx.startActivity(buka);
             } catch (Exception ignored) {
             }
         }
 
-        // 3) Android 10+: aplikasi dibuka lewat notifikasi layar penuh (senyap, suara dari aplikasi sendiri)
+        // 3) Cadangan (dan jalur utama bila izin overlay belum ada): notifikasi layar penuh (senyap, suara dari aplikasi sendiri)
         try {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
