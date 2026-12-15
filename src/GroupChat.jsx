@@ -111,7 +111,7 @@ export default function GroupChat({ me, hideButton = false }) {
     const { data, error } = await supabase
       .from('chat_messages').insert({ sender: nama, body }).select().single();
     setSending(false);
-    if (error) { alert('Pesan gagal terkirim. Cek koneksi internet.'); return; }
+    if (error) { alert('Pesan gagal terkirim: ' + (error.message || 'tidak diketahui') + (error.code ? ' (' + error.code + ')' : '')); return; }
     setText('');
     if (data) setMsgs((prev) => (prev.some((x) => x.id === data.id) ? prev : [...prev, data]));
   };
