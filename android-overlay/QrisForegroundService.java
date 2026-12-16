@@ -56,7 +56,7 @@ public class QrisForegroundService extends Service {
     private static final String TOPIC = "realtime:public:qris_masuk";
     private static final String TOPIC_TX = "realtime:public:transactions";
     private static final String TOPIC_CHAT = "realtime:public:chat_messages";
-    private static final String CHANNEL_CHAT = "gcbarber_chat";
+    private static final String CHANNEL_CHAT = "gcbarber_chat2";
     private static final int NOTIF_CHAT = 7732;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -155,9 +155,10 @@ public class QrisForegroundService extends Service {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             nm.createNotificationChannel(ch);
 
-            // Channel chat: penting (heads-up + suara + getar) supaya bisa membangunkan layar
+            // Channel chat: penting (heads-up + getar; suara chat.mp3 diputar terpisah) supaya bisa membangunkan layar
             NotificationChannel chat = new NotificationChannel(CHANNEL_CHAT, "Chat grup", NotificationManager.IMPORTANCE_HIGH);
             chat.setDescription("Pesan baru di chat grup GC Barber");
+            chat.setSound(null, null); // suaranya diputar sendiri (chat.mp3) oleh QrisAlerter
             chat.enableVibration(true);
             chat.setVibrationPattern(new long[]{0, 250, 120, 250});
             chat.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
@@ -352,7 +353,7 @@ public class QrisForegroundService extends Service {
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                    .setDefaults(NotificationCompat.DEFAULT_ALL)
+                    .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
                     .setAutoCancel(true)
                     .setContentIntent(pi)
                     .setFullScreenIntent(pi, true)
@@ -362,6 +363,7 @@ public class QrisForegroundService extends Service {
             Log.w(TAG, "notifikasi chat gagal: " + e);
         }
         nyalakanLayar();
+        QrisAlerter.get(this).bunyiChat("chat-" + rec.optString("id", String.valueOf(System.nanoTime())));
     }
 
     /** Menyalakan layar sebentar (membangunkan HP dari tidur). */

@@ -132,7 +132,7 @@ final class QrisAlerter {
         }
     }
 
-    /** Kapster selesai mencatat transaksi: bunyi "ting" lalu kalimat (nama, layanan, nominal). */
+    /** Kapster selesai mencatat transaksi: suara khusus (transaksi-selesai.mp3) lalu kalimat (nama, layanan, nominal). */
     void umumkanTransaksi(String clientId, String kalimat) {
         long now = System.currentTimeMillis();
         synchronized (sudahId) {
@@ -144,10 +144,35 @@ final class QrisAlerter {
             ex.execute(() -> {
                 Object fokus = mintaFokus();
                 try {
-                    putar("public/sounds/ting.wav", 2500);
+                    putar("public/sounds/transaksi-selesai.mp3", 9000);
                     bicara(kalimat);
                 } catch (Throwable t) {
                     Log.e(TAG, "umumkanTransaksi gagal", t);
+                } finally {
+                    lepasFokus(fokus);
+                    lepas();
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            lepas();
+        }
+    }
+
+    /** Pesan chat baru: putar suara chat khusus (public/sounds/chat.mp3), tanpa kalimat. */
+    void bunyiChat(String clientId) {
+        long now = System.currentTimeMillis();
+        synchronized (sudahId) {
+            if (sudahId.containsKey(clientId)) return;
+            sudahId.put(clientId, now);
+        }
+        tahan(30_000L);
+        try {
+            ex.execute(() -> {
+                Object fokus = mintaFokus();
+                try {
+                    putar("public/sounds/chat.mp3", 8000);
+                } catch (Throwable t) {
+                    Log.e(TAG, "bunyiChat gagal", t);
                 } finally {
                     lepasFokus(fokus);
                     lepas();
