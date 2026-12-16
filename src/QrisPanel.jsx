@@ -4,11 +4,12 @@ import { isNative, QrisListener } from './qrisBridge.js';
 import { umumkanQris, suaraAktif, setSuaraAktif, pasangBukaKunciAudio } from './suaraKasir.js';
 
 // Selalu dipasang (supaya pendengar notifikasi tetap hidup), kartunya hanya tampil kalau `tampil` = true.
-export default function QrisPanel({ supabase, sendOrQueue, employee, todayStr, transactions, alert, tampil, onTutup }) {
+export default function QrisPanel({ supabase, sendOrQueue, employee, todayStr, transactions, alert, tampil, isOwner, onTutup }) {
   const [daftar, setDaftar] = useState([]);
   const [izin, setIzin] = useState(null); // null = belum tahu, true/false
   const [suara, setSuara] = useState(suaraAktif());
   const [tabelAda, setTabelAda] = useState(true);
+  const [dengar, setDengar] = useState(true); // APK: apakah HP ini membunyikan QRIS masuk (default ya)
   const sudah = useRef(new Set());
   const ref = useRef({});
   ref.current = { sendOrQueue, alert, todayStr };
@@ -50,6 +51,7 @@ export default function QrisPanel({ supabase, sendOrQueue, employee, todayStr, t
 
   useEffect(() => {
     pasangBukaKunciAudio();
+    if (isNative) { try { QrisListener.getQrisDengar().then((r) => setDengar(r.on !== false)).catch(() => {}); } catch (e) {} }
     muat();
     const ch = supabase.channel('public:qris_masuk')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'qris_masuk' }, () => muat())
@@ -64,6 +66,12 @@ export default function QrisPanel({ supabase, sendOrQueue, employee, todayStr, t
     document.addEventListener('visibilitychange', onVis);
     return () => { document.removeEventListener('visibilitychange', onVis); if (h) h.remove(); supabase.removeChannel(ch); };
   }, []);
+
+  const gantiDengar = async () => {
+    const baru = !dengar;
+    try { await QrisListener.setQrisDengar({ on: baru }); setDengar(baru); }
+    catch (e) { alert('Gagal mengubah. Pasang APK versi terbaru dulu.'); }
+  };
 
   const catat = async (r) => {
     await sendOrQueue('transactions', [{
@@ -91,6 +99,16 @@ export default function QrisPanel({ supabase, sendOrQueue, employee, todayStr, t
         className={`w-full py-2 rounded-xl text-xs font-bold ${suara ? 'bg-amber-500 text-black' : 'bg-inner border border-neutral-700 text-neutral-400'}`}>
         Suara QRIS: {suara ? 'ON' : 'OFF'}
       </button>
+
+      {isNative && isOwner && (
+        <div className="space-y-1">
+          <button onClick={gantiDengar}
+            className={`w-full py-2 rounded-xl text-xs font-bold ${dengar ? 'bg-emerald-500 text-black' : 'bg-inner border border-neutral-700 text-neutral-300'}`}>
+            HP ini: {dengar ? 'MENDENGAR QRIS masuk (pemilik/kasir)' : 'TANPA suara QRIS (HP kapster)'}
+          </button>
+          <p className="text-[10px] text-neutral-500">Khusus owner. Atur sekali di tiap HP kapster ke "Tanpa suara QRIS". Pengumuman transaksi selesai dan chat tetap bunyi.</p>
+        </div>
+      )}
 
       {!tabelAda && <p className="text-[11px] text-red-400">Tabel qris_masuk belum ada. Jalankan file migrasi-qris-masuk.sql di Supabase.</p>}
       {isNative && izin === false && (

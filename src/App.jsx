@@ -2387,7 +2387,7 @@ export default function App() {
 
         <QrisPanel
           supabase={supabase} sendOrQueue={sendOrQueue} employee={selectedEmployee} todayStr={todayStr}
-          transactions={transactionsSrv} alert={alert} tampil={showQris} onTutup={() => setShowQris(false)}
+          transactions={transactionsSrv} alert={alert} tampil={showQris} isOwner={role === 'owner'} onTutup={() => setShowQris(false)}
         />
 
         {/* ========================================================= */}
