@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { MessageCircle, Send, X, Bell, BellRing } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import { QrisListener, isNative } from './qrisBridge';
+import { bunyiChat, umumkanTransaksi } from './suaraKasir.js';
 
 // Chat grup bersama GC Barber (owner, kasir, kapster dalam satu ruang).
 // - Pesan disimpan di tabel `chat_messages` dan masuk realtime ke semua perangkat yang sedang terbuka.
@@ -67,10 +68,7 @@ async function daftarkanPush(who) {
 }
 
 function bunyiTing() {
-  try {
-    const a = new Audio(BASE + 'sounds/ting.wav');
-    a.play().catch(() => {});
-  } catch (e) {}
+  bunyiChat();
   try { if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch (e) {}
 }
 
@@ -91,6 +89,17 @@ export default function GroupChat({ me, hideButton = false }) {
 
   useEffect(() => { openRef.current = open; }, [open]);
   useEffect(() => { namaRef.current = nama; }, [nama]);
+
+  // Pengumuman suara "transaksi selesai" di web/PWA/iPad (di APK dikerjakan service Android)
+  useEffect(() => {
+    if (isNative) return;
+    const ch = supabase.channel('suara:transactions')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'transactions' }, (payload) => {
+        try { umumkanTransaksi(payload.new); } catch (e) {}
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, []);
 
   // APK: beri tahu service Android siapa pengguna perangkat ini (supaya pesan sendiri tidak dibunyikan)
   useEffect(() => {
