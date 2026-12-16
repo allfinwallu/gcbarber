@@ -1,11 +1,15 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { MessageCircle, Send, X } from 'lucide-react';
+import { MessageCircle, Send, X, Bell, BellRing } from 'lucide-react';
 import { supabase } from './supabaseClient';
+import { QrisListener, isNative } from './qrisBridge';
 
 // Chat grup bersama GC Barber (owner, kasir, kapster dalam satu ruang).
 // - Pesan disimpan di tabel `chat_messages` dan masuk realtime ke semua perangkat yang sedang terbuka.
 // - Pesan masuk dari orang lain: bunyi "ting", getar, banner di atas layar, dan titik merah di ikon.
 // - Pesan yang terlewat saat aplikasi tertutup tampil sebagai angka di ikon begitu aplikasi dibuka lagi.
+// - Notifikasi saat aplikasi tertutup / HP tidur:
+//     * Web / PWA (Vercel): Web Push (service worker + Edge Function `kirim-push-chat`).
+//     * APK Android: dikerjakan service Android (QrisForegroundService), di sini cukup memberi tahu nama pengguna.
 
 const BASE = import.meta.env.BASE_URL || '/';
 const K_SEEN = 'gc_chat_last_seen';
@@ -24,6 +28,44 @@ const jam = (iso) => {
   try { return new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
 };
 
+// Kunci publik VAPID (aman dibuka). Bisa ditimpa lewat env Vercel: VITE_VAPID_PUBLIC_KEY
+const VAPID_PUBLIC = import.meta.env.VITE_VAPID_PUBLIC_KEY || 'BLEof1dbwNwLXpe8LVra8btOMMGcd-K-shrzSbjQDnEnAiqihEBHel0yudvrEl9WkDzboob6rGTcC7NWH8vg19s';
+
+const keBytes = (b64) => {
+  const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+};
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => !!(navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches));
+
+// Status notifikasi push web: 'native' | 'perlu-pasang' | 'tidak-didukung' | 'belum' | 'ditolak' | 'aktif'
+function statusPushAwal() {
+  try {
+    if (isNative) return 'native';
+    if (!VAPID_PUBLIC) return 'tidak-didukung';
+    if (isIOS() && !isStandalone()) return 'perlu-pasang';
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'tidak-didukung';
+    if (Notification.permission === 'denied') return 'ditolak';
+    return Notification.permission === 'granted' ? 'aktif' : 'belum';
+  } catch (e) { return 'tidak-didukung'; }
+}
+
+// Daftarkan perangkat ini ke server supaya dapat push saat aplikasi tertutup
+async function daftarkanPush(who) {
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keBytes(VAPID_PUBLIC) });
+  }
+  const j = sub.toJSON();
+  const { error } = await supabase.rpc('save_push_subscription', {
+    p_endpoint: j.endpoint, p_p256dh: j.keys?.p256dh, p_auth: j.keys?.auth,
+    p_who: who, p_ua: navigator.userAgent,
+  });
+  if (error) throw error;
+}
+
 function bunyiTing() {
   try {
     const a = new Audio(BASE + 'sounds/ting.wav');
@@ -40,6 +82,8 @@ export default function GroupChat({ me, hideButton = false }) {
   const [unread, setUnread] = useState(0);
   const [toast, setToast] = useState(null);
   const [sending, setSending] = useState(false);
+  const [pushStatus, setPushStatus] = useState(statusPushAwal);
+  const [pushPesan, setPushPesan] = useState('');
   const openRef = useRef(false);
   const namaRef = useRef(nama);
   const endRef = useRef(null);
@@ -47,6 +91,32 @@ export default function GroupChat({ me, hideButton = false }) {
 
   useEffect(() => { openRef.current = open; }, [open]);
   useEffect(() => { namaRef.current = nama; }, [nama]);
+
+  // APK: beri tahu service Android siapa pengguna perangkat ini (supaya pesan sendiri tidak dibunyikan)
+  useEffect(() => {
+    if (!isNative) return;
+    try { QrisListener.setChatUser({ name: nama }).catch(() => {}); } catch (e) {}
+  }, [nama]);
+
+  // Web/PWA: kalau izin sudah diberikan, pastikan perangkat ini terdaftar (dan nama pengguna terbaru tersimpan)
+  useEffect(() => {
+    if (pushStatus !== 'aktif') return;
+    daftarkanPush(nama).catch((e) => console.log('daftar push gagal', e));
+    // eslint-disable-next-line
+  }, [pushStatus, nama]);
+
+  const aktifkanPush = async () => {
+    setPushPesan('');
+    try {
+      const izin = await Notification.requestPermission();
+      if (izin !== 'granted') { setPushStatus(izin === 'denied' ? 'ditolak' : 'belum'); return; }
+      await daftarkanPush(nama);
+      setPushStatus('aktif');
+    } catch (e) {
+      const m = (e && (e.message || e.code)) ? String(e.message || e.code) : 'tidak diketahui';
+      setPushPesan('Gagal mengaktifkan notifikasi: ' + m);
+    }
+  };
 
   const tandaiDibaca = (list) => {
     const last = list.length ? list[list.length - 1].id : 0;
@@ -111,7 +181,11 @@ export default function GroupChat({ me, hideButton = false }) {
     const { data, error } = await supabase
       .from('chat_messages').insert({ sender: nama, body }).select().single();
     setSending(false);
-    if (error) { alert('Pesan gagal terkirim: ' + (error.message || 'tidak diketahui') + (error.code ? ' (' + error.code + ')' : '')); return; }
+    if (error) {
+      const petunjuk = error.code === '42501' ? '\n\nIzin tabel chat belum diatur. Jalankan file migrasi-chat.sql di Supabase (SQL Editor).' : '';
+      alert('Pesan gagal terkirim: ' + (error.message || 'tidak diketahui') + (error.code ? ' (' + error.code + ')' : '') + petunjuk);
+      return;
+    }
     setText('');
     if (data) setMsgs((prev) => (prev.some((x) => x.id === data.id) ? prev : [...prev, data]));
   };
@@ -119,7 +193,12 @@ export default function GroupChat({ me, hideButton = false }) {
   const bukaChat = () => {
     setOpen((v) => !v);
     try {
-      if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+      if ('Notification' in window && Notification.permission === 'default' && !isNative && pushStatus !== 'perlu-pasang') {
+        Notification.requestPermission().then((izin) => {
+          if (izin === 'granted') setPushStatus(statusPushAwal());
+          else if (izin === 'denied') setPushStatus('ditolak');
+        }).catch(() => {});
+      }
     } catch (e) {}
   };
 
@@ -159,6 +238,26 @@ export default function GroupChat({ me, hideButton = false }) {
             <p className="text-sm font-black text-white">Chat Grup GC Barber</p>
             <button onClick={() => setOpen(false)} aria-label="Tutup chat" className="text-neutral-400"><X size={18} /></button>
           </div>
+
+          {pushStatus === 'belum' && (
+            <button onClick={aktifkanPush} className="mx-3 mt-2 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-600/40 text-emerald-300 text-xs font-bold flex items-center gap-2 text-left">
+              <Bell size={16} className="shrink-0" /> Aktifkan notifikasi — bunyi walau aplikasi tertutup / HP tidur
+            </button>
+          )}
+          {pushStatus === 'aktif' && (
+            <p className="mx-3 mt-2 text-[10px] text-emerald-400 flex items-center gap-1"><BellRing size={12} /> Notifikasi aktif di perangkat ini</p>
+          )}
+          {pushStatus === 'perlu-pasang' && (
+            <p className="mx-3 mt-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-600/30 text-amber-300 text-[11px]">
+              Agar dapat notifikasi di iPhone/iPad: ketuk tombol Bagikan → <b>Tambah ke Layar Utama</b>, lalu buka aplikasi dari ikon di layar utama.
+            </p>
+          )}
+          {pushStatus === 'ditolak' && (
+            <p className="mx-3 mt-2 px-3 py-2 rounded-xl bg-red-500/10 border border-red-600/30 text-red-300 text-[11px]">
+              Notifikasi diblokir. Aktifkan lagi lewat pengaturan browser / aplikasi untuk situs ini.
+            </p>
+          )}
+          {pushPesan && <p className="mx-3 mt-2 text-[11px] text-red-400">{pushPesan}</p>}
 
           <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2">
             {msgs.length === 0 && <p className="text-center text-xs text-neutral-500 mt-6">Belum ada pesan. Mulai obrolan!</p>}
