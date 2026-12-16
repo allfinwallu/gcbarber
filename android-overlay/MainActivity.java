@@ -16,6 +16,8 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     private boolean menungguIzinNotif = false;
+    /** true selama aplikasi tampil di depan (dibaca service: saat tampil, chat tidak perlu notifikasi sistem). */
+    static volatile boolean tampil = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -37,8 +39,15 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onPause() {
+        tampil = false;
+        super.onPause();
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
+        tampil = true;
         QrisForegroundService.mulai(this);
         izinBerikutnya();
     }

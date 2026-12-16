@@ -1,5 +1,6 @@
 package com.gcbarber.kasir;
 
+import android.content.Context;
 import android.content.Intent;
 import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
@@ -67,6 +68,15 @@ public class QrisListenerPlugin extends Plugin {
         Intent i = new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS");
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(i);
+        call.resolve();
+    }
+
+    /** Simpan nama pengguna perangkat ini ('owner' / nama kapster) supaya service tidak membunyikan chat buatan sendiri. */
+    @PluginMethod
+    public void setChatUser(PluginCall call) {
+        String n = call.getString("name", "");
+        getContext().getSharedPreferences("gcbarber_chat", Context.MODE_PRIVATE).edit()
+                .putString("me", n == null ? "" : n.trim().toLowerCase(Locale.ROOT)).apply();
         call.resolve();
     }
 

@@ -55,6 +55,9 @@ public class QrisForegroundService extends Service {
     private static final String SUPABASE_KEY = "sb_publishable_A52DUTcMdtX5wYJkBk3j1A_mCroxKK8";
     private static final String TOPIC = "realtime:public:qris_masuk";
     private static final String TOPIC_TX = "realtime:public:transactions";
+    private static final String TOPIC_CHAT = "realtime:public:chat_messages";
+    private static final String CHANNEL_CHAT = "gcbarber_chat";
+    private static final int NOTIF_CHAT = 7732;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private OkHttpClient http;
@@ -149,7 +152,16 @@ public class QrisForegroundService extends Service {
             ch.setShowBadge(false);
             ch.setSound(null, null);
             ch.enableVibration(false);
-            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(ch);
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            nm.createNotificationChannel(ch);
+
+            // Channel chat: penting (heads-up + suara + getar) supaya bisa membangunkan layar
+            NotificationChannel chat = new NotificationChannel(CHANNEL_CHAT, "Chat grup", NotificationManager.IMPORTANCE_HIGH);
+            chat.setDescription("Pesan baru di chat grup GC Barber");
+            chat.enableVibration(true);
+            chat.setVibrationPattern(new long[]{0, 250, 120, 250});
+            chat.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            nm.createNotificationChannel(chat);
         }
     }
 
@@ -235,6 +247,7 @@ public class QrisForegroundService extends Service {
                 try {
                     gabung(w, TOPIC, "qris_masuk");
                     gabung(w, TOPIC_TX, "transactions");
+                    gabung(w, TOPIC_CHAT, "chat_messages");
                     gagalBeruntun = 0;
                     main.removeCallbacks(heartbeat);
                     main.postDelayed(heartbeat, 25_000L);
@@ -252,8 +265,11 @@ public class QrisForegroundService extends Service {
                     if ("postgres_changes".equals(ev) && payload != null) {
                         JSONObject data = payload.optJSONObject("data");
                         if (data != null && "INSERT".equals(data.optString("type"))) {
-                            if ("transactions".equals(data.optString("table"))) {
+                            String tabel = data.optString("table");
+                            if ("transactions".equals(tabel)) {
                                 tanganiTransaksi(data.optJSONObject("record"));
+                            } else if ("chat_messages".equals(tabel)) {
+                                tanganiChat(data.optJSONObject("record"));
                             } else {
                                 tangani(data.optJSONObject("record"));
                             }
@@ -307,6 +323,59 @@ public class QrisForegroundService extends Service {
         String cid = rec.optString("client_id", "");
         String id = cid.isEmpty() ? "rt-" + rec.optString("id", String.valueOf(System.nanoTime())) : cid;
         QrisAlerter.get(this).umumkan(id, (long) amt, true);
+    }
+
+    // ---------- chat grup ----------
+
+    /** Pesan chat dari orang lain: notifikasi heads-up + suara + getar + nyalakan layar (juga saat HP terkunci). */
+    private void tanganiChat(JSONObject rec) {
+        if (rec == null) return;
+        if (terlaluLama(rec.optString("created_at", ""))) return;
+        String pengirim = rec.optString("sender", "").trim();
+        String isi = rec.optString("body", "").trim();
+        if (isi.isEmpty()) return;
+        String saya = getSharedPreferences("gcbarber_chat", MODE_PRIVATE).getString("me", "");
+        if (!saya.isEmpty() && saya.equalsIgnoreCase(pengirim)) return; // pesan sendiri
+        if (MainActivity.tampil) return; // aplikasi sedang dibuka: chat di dalam aplikasi sudah berbunyi sendiri
+
+        try {
+            Intent buka = new Intent(this, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            int flag = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            PendingIntent pi = PendingIntent.getActivity(this, 2, buka, flag);
+            String judul = "💬 " + pengirim.toUpperCase(java.util.Locale.ROOT) + " — Chat GC Barber";
+            Notification n = new NotificationCompat.Builder(this, CHANNEL_CHAT)
+                    .setSmallIcon(android.R.drawable.stat_notify_chat)
+                    .setContentTitle(judul)
+                    .setContentText(isi)
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(isi))
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setDefaults(NotificationCompat.DEFAULT_ALL)
+                    .setAutoCancel(true)
+                    .setContentIntent(pi)
+                    .setFullScreenIntent(pi, true)
+                    .build();
+            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(NOTIF_CHAT, n);
+        } catch (Exception e) {
+            Log.w(TAG, "notifikasi chat gagal: " + e);
+        }
+        nyalakanLayar();
+    }
+
+    /** Menyalakan layar sebentar (membangunkan HP dari tidur). */
+    @SuppressWarnings("deprecation")
+    private void nyalakanLayar() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            PowerManager.WakeLock w = pm.newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP | PowerManager.ON_AFTER_RELEASE,
+                    "gcbarber:chatlayar");
+            w.acquire(5000L);
+        } catch (Exception e) {
+            Log.w(TAG, "nyalakan layar gagal: " + e);
+        }
     }
 
     // ---------- transaksi kapster ----------
