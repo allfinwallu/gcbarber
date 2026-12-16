@@ -1,5 +1,6 @@
 // v6: halaman diambil dari jaringan dulu (supaya update aplikasi langsung sampai, tidak nyangkut di versi lama),
 // cache hanya cadangan saat offline. Data/API (/sb/...) tidak pernah di-cache.
+// Ditambah: notifikasi push (chat grup) yang bisa membangunkan HP / tab walau aplikasi tertutup.
 const CACHE_NAME = 'gc-barber-v6';
 
 self.addEventListener('install', event => {
@@ -26,4 +27,36 @@ self.addEventListener('fetch', event => {
         .catch(() => caches.match('/index.html'))
     );
   }
+});
+
+// ---- Notifikasi push ----
+self.addEventListener('push', event => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = { body: event.data ? event.data.text() : '' }; }
+  const title = d.title || 'Chat GC Barber';
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: d.body || 'Ada pesan baru',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      tag: d.tag || 'gc-chat',
+      renotify: true,          // pesan baru dengan tag sama tetap berbunyi / bergetar
+      vibrate: [200, 100, 200],
+      requireInteraction: false,
+      data: { url: d.url || '/' },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+      for (const c of list) {
+        if ('focus' in c) return c.focus();
+      }
+      return self.clients.openWindow(target);
+    })
+  );
 });
