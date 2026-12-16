@@ -80,6 +80,21 @@ public class QrisListenerPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Owner mengatur: HP ini membunyikan QRIS masuk (true, default) atau tidak (false, HP kapster). */
+    @PluginMethod
+    public void setQrisDengar(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+        getContext().getSharedPreferences("gcbarber_chat", Context.MODE_PRIVATE).edit().putBoolean("qris_dengar", on).apply();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getQrisDengar(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("on", QrisAlerter.qrisBoleh(getContext()));
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void getPending(PluginCall call) {
         JSObject r = new JSObject();

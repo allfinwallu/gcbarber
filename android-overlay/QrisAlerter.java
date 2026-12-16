@@ -37,6 +37,16 @@ final class QrisAlerter {
         return inst;
     }
 
+    /** HP kapster dimatikan dari suara/layar QRIS (diatur owner lewat tombol di Pengaturan QRIS). Default: ya. */
+    static boolean qrisBoleh(Context c) {
+        try {
+            return c.getApplicationContext().getSharedPreferences("gcbarber_chat", Context.MODE_PRIVATE)
+                    .getBoolean("qris_dengar", true);
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
     private final Context ctx;
     private final ExecutorService ex = Executors.newSingleThreadExecutor();
     private final Map<String, Long> sudahId = new HashMap<>();
@@ -98,6 +108,7 @@ final class QrisAlerter {
      * @param dariRealtime true bila berasal dari Supabase Realtime (tambahan anti-dobel berdasar nominal 45 dtk)
      */
     void umumkan(String clientId, long nominal, boolean dariRealtime) {
+        if (!qrisBoleh(ctx)) return; // HP kapster: tidak membunyikan QRIS
         long now = System.currentTimeMillis();
         synchronized (sudahId) {
             Iterator<Map.Entry<String, Long>> it = sudahId.entrySet().iterator();

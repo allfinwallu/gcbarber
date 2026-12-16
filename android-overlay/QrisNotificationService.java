@@ -69,7 +69,7 @@ public class QrisNotificationService extends NotificationListenerService {
             QrisAlerter.get(app).umumkan("qris-" + idUnik, nominal, false);
         }
         if (o != null) QrisListenerPlugin.kirim(o);
-        bangunkanLayar(judul, isi);
+        if (QrisAlerter.qrisBoleh(app)) bangunkanLayar(judul, isi);
     }
 
     /** Menyalakan layar yang sedang mati/terkunci lalu menampilkan aplikasi kasir. */
