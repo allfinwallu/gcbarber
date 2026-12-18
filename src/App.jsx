@@ -348,6 +348,8 @@ export default function App() {
   const [calcFresh, setCalcFresh] = useState(true);
 
   // Setting sub-view inside 'setting' tab
+  const [editSvc, setEditSvc] = useState(null); // layanan yang sedang diedit: { id, name, price }
+  const [savingSvc, setSavingSvc] = useState(false);
   const [settingView, setSettingView] = useState('main'); // 'main', 'kelola_barberman', 'layanan', 'whatsapp', 'keamanan'
 
   // Barberman visibility toggle setting
@@ -643,6 +645,7 @@ export default function App() {
     const servicesSub = supabase.channel('public:services')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'services' }, payload => {
         if (payload.eventType === 'INSERT') setServices(prev => prev.some(x => x.id === payload.new.id) ? prev : [...prev, payload.new]);
+        if (payload.eventType === 'UPDATE') setServices(prev => prev.map(s => s.id === payload.new.id ? { ...s, ...payload.new } : s));
         if (payload.eventType === 'DELETE') setServices(prev => prev.filter(s => s.id !== payload.old.id));
       }).subscribe();
 
@@ -1090,6 +1093,28 @@ export default function App() {
       const { error } = await supabase.from('services').delete().eq('id', id);
       if (error) alert('Gagal menghapus layanan: ' + error.message);
   }
+
+  // Ubah nama / harga layanan tanpa menghapusnya. Transaksi lama tidak berubah (nama & nominalnya sudah tersimpan di transaksi).
+  const handleSaveService = async () => {
+    if (!editSvc || savingSvc) return;
+    const name = String(editSvc.name || '').trim();
+    const price = angkaDariInput(editSvc.price);
+    if (!name || !price) { alert('Nama dan harga layanan harus diisi.'); return; }
+    setSavingSvc(true);
+    const { data, error } = await supabase.from('services').update({ name, price }).eq('id', editSvc.id).select();
+    setSavingSvc(false);
+    const petunjuk = '\n\nIzin edit layanan belum diatur. Jalankan file migrasi-edit-layanan.sql di Supabase (SQL Editor).';
+    if (error) {
+      alert('Gagal menyimpan layanan: ' + (error.message || 'tidak diketahui') + (error.code === '42501' ? petunjuk : ''));
+      return;
+    }
+    if (!data || data.length === 0) {
+      alert('Perubahan tidak tersimpan.' + petunjuk);
+      return;
+    }
+    setServices(prev => prev.map(sv => sv.id === editSvc.id ? { ...sv, ...data[0] } : sv));
+    setEditSvc(null);
+  };
 
   const handleAddBarber = async (e) => {
     e.preventDefault();
@@ -4269,15 +4294,45 @@ export default function App() {
             <div className="divide-y divide-neutral-900 border-t border-neutral-800 pt-4">
               {services.length === 0 ? <p className="text-neutral-500 text-sm py-2">Belum ada layanan.</p> :
                 services.map(srv => (
+                editSvc && editSvc.id === srv.id ? (
+                  <div key={srv.id} className="py-3 space-y-2">
+                    <input
+                      value={editSvc.name}
+                      onChange={(e) => setEditSvc({ ...editSvc, name: e.target.value })}
+                      placeholder="Nama Layanan"
+                      className="w-full bg-inner border border-amber-500/60 rounded-xl p-3 text-sm text-white"
+                    />
+                    <div className="flex gap-2">
+                      <MoneyInput
+                        value={editSvc.price}
+                        onChange={(e) => setEditSvc({ ...editSvc, price: e.target.value })}
+                        placeholder="Harga (Rp)"
+                        className="flex-1 min-w-0 bg-inner border border-amber-500/60 rounded-xl p-3 text-sm text-white"
+                      />
+                      <button onClick={handleSaveService} disabled={savingSvc} className="px-4 py-3 bg-amber-500 text-black font-bold rounded-xl text-sm disabled:opacity-50">
+                        {savingSvc ? '...' : 'Simpan'}
+                      </button>
+                      <button onClick={() => setEditSvc(null)} disabled={savingSvc} className="px-4 py-3 bg-inner border border-neutral-800 text-neutral-300 font-bold rounded-xl text-sm">
+                        Batal
+                      </button>
+                    </div>
+                  </div>
+                ) : (
                 <div key={srv.id} className="py-3 flex items-center justify-between">
                   <div>
                     <p className="font-bold text-white">{srv.name}</p>
                     <p className="text-xs text-amber-500">Rp {srv.price?.toLocaleString()}</p>
                   </div>
-                  <button onClick={() => handleDeleteService(srv.id)} className="p-2 bg-red-600/20 text-red-400 rounded-xl">
-                    <Trash2 size={16} />
-                  </button>
+                  <div className="flex gap-2">
+                    <button onClick={() => setEditSvc({ id: srv.id, name: srv.name, price: String(srv.price ?? '') })} aria-label="Edit layanan" className="p-2 bg-amber-500/20 text-amber-400 rounded-xl">
+                      <Edit2 size={16} />
+                    </button>
+                    <button onClick={() => handleDeleteService(srv.id)} aria-label="Hapus layanan" className="p-2 bg-red-600/20 text-red-400 rounded-xl">
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
                 </div>
+                )
               ))}
             </div>
           </div>
