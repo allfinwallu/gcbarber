@@ -69,6 +69,11 @@ public class QrisForegroundService extends Service {
     private final Handler main = new Handler(Looper.getMainLooper());
     private static final String PREF_CHAT = "gcbarber_chat";
     private static final String K_LAST_CHAT = "chat_last_id";
+    private static final String K_LAST_TX = "tx_last_id";
+    private static final String K_LAST_QRIS = "qris_last_id";
+    private static final String CHANNEL_TX = "gcbarber_transaksi";
+    private static final int NOTIF_TX_BASE = 8000;
+    private static final long UMUR_MAKS_SUSUL_MS = 60 * 60_000L; // susulan lebih tua dari 1 jam tidak dibacakan
     private static final long CEK_STATUS_MS = 15_000L;   // pantau sambungan + susul pesan terlewat
     private static final long BATAS_SEPI_MS = 70_000L;   // tanpa frame apa pun selama ini = sambungan mati diam-diam
 
@@ -76,8 +81,86 @@ public class QrisForegroundService extends Service {
     private OkHttpClient httpRest;
     private WifiManager.WifiLock wifiLock;
     private volatile long frameTerakhir = SystemClock.elapsedRealtime();
-    private final AtomicBoolean mengambilChat = new AtomicBoolean(false);
-    private final AtomicBoolean ulangiAmbil = new AtomicBoolean(false);
+    private int urutNotifTx = 0;
+    private final java.util.Set<Long> txDilihat = new java.util.LinkedHashSet<>();
+    private final java.util.Set<Long> qrisDilihat = new java.util.LinkedHashSet<>();
+
+    /** Penyusul data yang terlewat untuk satu tabel (REST): dipanggil saat tersambung ulang, berkala, dan saat ada FCM. */
+    private abstract class Susul {
+        final String tabel, kunci, kolom;
+        final int batas;
+        final AtomicBoolean jalan = new AtomicBoolean(false);
+        final AtomicBoolean ulang = new AtomicBoolean(false);
+
+        Susul(String tabel, String kunci, String kolom, int batas) {
+            this.tabel = tabel; this.kunci = kunci; this.kolom = kolom; this.batas = batas;
+        }
+
+        abstract void proses(List<JSONObject> daftar);
+
+        void ambil() {
+            if (!jalan.compareAndSet(false, true)) { ulang.set(true); return; } // sedang jalan: ulangi sesudahnya
+            try {
+                final SharedPreferences sp = getSharedPreferences(PREF_CHAT, MODE_PRIVATE);
+                final long last = sp.getLong(kunci, 0L);
+                String dasar = "https://" + SUPABASE_REF + ".supabase.co/rest/v1/" + tabel;
+                String url = last <= 0
+                        ? dasar + "?select=id&order=id.desc&limit=1"
+                        : dasar + "?select=" + kolom + "&id=gt." + last + "&order=id.asc&limit=" + batas;
+                Request req = new Request.Builder().url(url).header("apikey", SUPABASE_KEY).build();
+                httpRest.newCall(req).enqueue(new Callback() {
+                    @Override public void onFailure(Call call, IOException e) {
+                        selesai();
+                    }
+
+                    @Override public void onResponse(Call call, Response res) throws IOException {
+                        try (Response r = res) {
+                            if (!r.isSuccessful() || r.body() == null) return;
+                            JSONArray arr = new JSONArray(r.body().string());
+                            if (last <= 0) {
+                                // pemasangan pertama: jadikan data terbaru sebagai patokan, jangan bunyikan riwayat lama
+                                if (arr.length() > 0) {
+                                    sp.edit().putLong(kunci, arr.getJSONObject(0).optLong("id", 0L)).apply();
+                                }
+                                return;
+                            }
+                            List<JSONObject> l = new ArrayList<>();
+                            for (int i = 0; i < arr.length(); i++) l.add(arr.getJSONObject(i));
+                            if (!l.isEmpty()) proses(l);
+                        } catch (Exception e) {
+                            Log.w(TAG, "susul " + tabel + " gagal: " + e);
+                        } finally {
+                            selesai();
+                        }
+                    }
+                });
+            } catch (Exception e) {
+                Log.w(TAG, "susul " + tabel + " gagal: " + e);
+                selesai();
+            }
+        }
+
+        private void selesai() {
+            jalan.set(false);
+            if (ulang.getAndSet(false)) ambil();
+        }
+    }
+
+    private final Susul susulChat = new Susul("chat_messages", K_LAST_CHAT, "id,sender,body,created_at", 20) {
+        @Override void proses(List<JSONObject> daftar) { prosesChat(daftar); }
+    };
+    private final Susul susulTx = new Susul("transactions", K_LAST_TX, "id,employee,service,amount,created_at", 30) {
+        @Override void proses(List<JSONObject> daftar) { prosesTransaksi(daftar, true); }
+    };
+    private final Susul susulQris = new Susul("qris_masuk", K_LAST_QRIS, "id,amount,client_id,created_at", 20) {
+        @Override void proses(List<JSONObject> daftar) { prosesQris(daftar, true); }
+    };
+
+    private void ambilSemuaTerlewat() {
+        susulChat.ambil();
+        susulTx.ambil();
+        susulQris.ambil();
+    }
     private final java.util.Set<Long> chatDilihat = new java.util.LinkedHashSet<>();
     private WebSocket ws;
     private int ref = 0;
@@ -155,7 +238,7 @@ public class QrisForegroundService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         tampilkanForeground();
         if (ws == null) sambung();
-        if (intent != null && intent.getBooleanExtra("dari_fcm", false)) ambilChatTerlewat();
+        if (intent != null && intent.getBooleanExtra("dari_fcm", false)) ambilSemuaTerlewat();
         main.removeCallbacks(pantau);
         main.postDelayed(pantau, 5_000L);
         return START_STICKY;
@@ -214,7 +297,7 @@ public class QrisForegroundService extends Service {
                 } else if (ws == null) {
                     sambung();
                 }
-                ambilChatTerlewat();
+                ambilSemuaTerlewat();
             } catch (Exception e) {
                 Log.w(TAG, "pantau gagal: " + e);
             }
@@ -241,6 +324,15 @@ public class QrisForegroundService extends Service {
             chat.setVibrationPattern(new long[]{0, 250, 120, 250});
             chat.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             nm.createNotificationChannel(chat);
+
+            // Channel transaksi selesai: heads-up + getar (suaranya dibacakan sendiri oleh QrisAlerter)
+            NotificationChannel tx = new NotificationChannel(CHANNEL_TX, "Transaksi selesai", NotificationManager.IMPORTANCE_HIGH);
+            tx.setDescription("Kapster selesai mencatat transaksi");
+            tx.setSound(null, null);
+            tx.enableVibration(true);
+            tx.setVibrationPattern(new long[]{0, 200, 100, 200});
+            tx.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            nm.createNotificationChannel(tx);
         }
     }
 
@@ -332,7 +424,7 @@ public class QrisForegroundService extends Service {
                     main.removeCallbacks(heartbeat);
                     main.postDelayed(heartbeat, 25_000L);
                     Log.i(TAG, "Realtime tersambung");
-                    ambilChatTerlewat(); // susul pesan yang masuk selama terputus
+                    ambilSemuaTerlewat(); // susul pesan yang masuk selama terputus
                 } catch (Exception e) {
                     Log.e(TAG, "join gagal", e);
                 }
@@ -399,12 +491,41 @@ public class QrisForegroundService extends Service {
 
     private void tangani(JSONObject rec) {
         if (rec == null) return;
-        double amt = rec.optDouble("amount", 0);
-        if (amt <= 0) return;
-        if (terlaluLama(rec.optString("created_at", ""))) return;
-        String cid = rec.optString("client_id", "");
-        String id = cid.isEmpty() ? "rt-" + rec.optString("id", String.valueOf(System.nanoTime())) : cid;
-        QrisAlerter.get(this).umumkan(id, (long) amt, true);
+        List<JSONObject> l = new ArrayList<>();
+        l.add(rec);
+        prosesQris(l, false);
+    }
+
+    /** Menandai id sudah diproses (anti-dobel antara realtime & susulan). false = sudah pernah. */
+    private static boolean tandai(java.util.Set<Long> set, long id) {
+        synchronized (set) {
+            if (!set.add(id)) return false;
+            if (set.size() > 300) {
+                java.util.Iterator<Long> it = set.iterator();
+                it.next();
+                it.remove();
+            }
+            return true;
+        }
+    }
+
+    private synchronized void prosesQris(List<JSONObject> daftar, boolean susulan) {
+        SharedPreferences sp = getSharedPreferences(PREF_CHAT, MODE_PRIVATE);
+        long last = sp.getLong(K_LAST_QRIS, 0L);
+        for (JSONObject rec : daftar) {
+            long id = rec.optLong("id", 0L);
+            if (id > 0) {
+                if (!tandai(qrisDilihat, id)) continue;
+                if (id > last) last = id;
+            }
+            double amt = rec.optDouble("amount", 0);
+            if (amt <= 0) continue;
+            if (susulan && umurMs(rec.optString("created_at", "")) > UMUR_MAKS_SUSUL_MS) continue;
+            String cid = rec.optString("client_id", "");
+            String kid = cid.isEmpty() ? "rt-" + rec.optString("id", String.valueOf(System.nanoTime())) : cid;
+            QrisAlerter.get(this).umumkan(kid, (long) amt, !susulan);
+        }
+        sp.edit().putLong(K_LAST_QRIS, last).apply();
     }
 
     // ---------- chat grup ----------
@@ -415,51 +536,6 @@ public class QrisForegroundService extends Service {
         List<JSONObject> l = new ArrayList<>();
         l.add(rec);
         prosesChat(l);
-    }
-
-    /** Ambil chat yang id-nya lebih baru dari yang terakhir diketahui (REST). Dipakai saat tersambung ulang & berkala. */
-    private void ambilChatTerlewat() {
-        if (!mengambilChat.compareAndSet(false, true)) { ulangiAmbil.set(true); return; } // sedang jalan: ulangi sesudahnya
-        try {
-            final SharedPreferences sp = getSharedPreferences(PREF_CHAT, MODE_PRIVATE);
-            final long last = sp.getLong(K_LAST_CHAT, 0L);
-            String dasar = "https://" + SUPABASE_REF + ".supabase.co/rest/v1/chat_messages";
-            String url = last <= 0
-                    ? dasar + "?select=id&order=id.desc&limit=1"
-                    : dasar + "?select=id,sender,body,created_at&id=gt." + last + "&order=id.asc&limit=20";
-            Request req = new Request.Builder().url(url).header("apikey", SUPABASE_KEY).build();
-            httpRest.newCall(req).enqueue(new Callback() {
-                @Override public void onFailure(Call call, IOException e) {
-                    mengambilChat.set(false);
-                    if (ulangiAmbil.getAndSet(false)) ambilChatTerlewat();
-                }
-
-                @Override public void onResponse(Call call, Response res) throws IOException {
-                    try (Response r = res) {
-                        if (!r.isSuccessful() || r.body() == null) return;
-                        JSONArray arr = new JSONArray(r.body().string());
-                        if (last <= 0) {
-                            // pemasangan pertama: jadikan pesan terbaru sebagai patokan, jangan bunyikan riwayat lama
-                            if (arr.length() > 0) {
-                                sp.edit().putLong(K_LAST_CHAT, arr.getJSONObject(0).optLong("id", 0L)).apply();
-                            }
-                            return;
-                        }
-                        List<JSONObject> l = new ArrayList<>();
-                        for (int i = 0; i < arr.length(); i++) l.add(arr.getJSONObject(i));
-                        if (!l.isEmpty()) prosesChat(l);
-                    } catch (Exception e) {
-                        Log.w(TAG, "ambil chat gagal: " + e);
-                    } finally {
-                        mengambilChat.set(false);
-                        if (ulangiAmbil.getAndSet(false)) ambilChatTerlewat();
-                    }
-                }
-            });
-        } catch (Exception e) {
-            mengambilChat.set(false);
-            Log.w(TAG, "ambil chat gagal: " + e);
-        }
     }
 
     /**
@@ -555,15 +631,72 @@ public class QrisForegroundService extends Service {
 
     // ---------- transaksi kapster ----------
 
-    /** Transaksi baru dari kapster: ditampung ±1,5 dtk supaya beberapa kepala sekaligus dibacakan satu kali. */
+    /** Transaksi baru dari kapster (realtime). */
     private void tanganiTransaksi(JSONObject rec) {
         if (rec == null) return;
-        if (terlaluLama(rec.optString("created_at", ""))) return;
-        // Catatan QRIS GoPay sudah diumumkan lewat jalur QRIS masuk.
-        if ("QRIS GoPay".equalsIgnoreCase(rec.optString("service", "").trim())) return;
-        synchronized (bufTx) { bufTx.add(rec); }
-        main.removeCallbacks(umumkanTx);
-        main.postDelayed(umumkanTx, 1500L);
+        List<JSONObject> l = new ArrayList<>();
+        l.add(rec);
+        prosesTransaksi(l, false);
+    }
+
+    /**
+     * Transaksi baru (realtime atau susulan): ditampung ±1,5 dtk supaya beberapa kepala sekaligus dibacakan satu kali.
+     * Susulan yang lebih tua dari 1 jam dilewati; yang lebih baru tetap dibacakan walau datang telat.
+     */
+    private synchronized void prosesTransaksi(List<JSONObject> daftar, boolean susulan) {
+        SharedPreferences sp = getSharedPreferences(PREF_CHAT, MODE_PRIVATE);
+        long last = sp.getLong(K_LAST_TX, 0L);
+        boolean ada = false;
+        for (JSONObject rec : daftar) {
+            long id = rec.optLong("id", 0L);
+            if (id > 0) {
+                if (!tandai(txDilihat, id)) continue;
+                if (id > last) last = id;
+            }
+            if (susulan && umurMs(rec.optString("created_at", "")) > UMUR_MAKS_SUSUL_MS) continue;
+            // Catatan QRIS GoPay sudah diumumkan lewat jalur QRIS masuk.
+            if ("QRIS GoPay".equalsIgnoreCase(rec.optString("service", "").trim())) continue;
+            synchronized (bufTx) { bufTx.add(rec); }
+            ada = true;
+        }
+        sp.edit().putLong(K_LAST_TX, last).apply();
+        if (ada) {
+            main.removeCallbacks(umumkanTx);
+            main.postDelayed(umumkanTx, 1500L);
+        }
+    }
+
+    /** Notifikasi tertulis "Nama selesai: layanan • Rp ..." (dibaca juga dengan suara oleh QrisAlerter). */
+    private void notifTransaksi(String nama, List<JSONObject> l, long total) {
+        if (MainActivity.tampil) return; // aplikasi terbuka: transaksinya sudah kelihatan di layar
+        try {
+            String isi = l.size() == 1
+                    ? bersihkanLayanan(l.get(0).optString("service", "layanan"))
+                    : l.size() + " layanan";
+            if (total > 0) {
+                isi += " \u2022 Rp " + String.format(java.util.Locale.US, "%,d", total).replace(',', '.');
+            }
+            Intent buka = new Intent(this, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            int flag = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            PendingIntent pi = PendingIntent.getActivity(this, 3, buka, flag);
+            Notification n = new NotificationCompat.Builder(this, CHANNEL_TX)
+                    .setSmallIcon(android.R.drawable.stat_notify_chat)
+                    .setContentTitle("\u2702\uFE0F " + nama + " selesai")
+                    .setContentText(isi)
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(isi))
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setCategory(NotificationCompat.CATEGORY_EVENT)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+                    .setAutoCancel(true)
+                    .setContentIntent(pi)
+                    .build();
+            int id = NOTIF_TX_BASE + (urutNotifTx++ % 50);
+            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(id, n);
+        } catch (Exception e) {
+            Log.w(TAG, "notifikasi transaksi gagal: " + e);
+        }
     }
 
     private void umumkanTransaksiBuffer() {
@@ -596,6 +729,7 @@ public class QrisForegroundService extends Service {
             }
             String id = "tx-" + l.get(0).optString("id", String.valueOf(System.nanoTime())) + "-" + l.size();
             QrisAlerter.get(this).umumkanTransaksi(id, k.toString());
+            notifTransaksi(nama, l, total);
         }
     }
 
@@ -608,15 +742,16 @@ public class QrisForegroundService extends Service {
         return r.isEmpty() ? "layanan" : r;
     }
 
-    private boolean terlaluLama(String iso) {
+    /** Umur baris (ms) dari created_at (UTC). -1 kalau tidak terbaca. */
+    private long umurMs(String iso) {
         try {
-            if (iso.length() < 19) return false;
+            if (iso == null || iso.length() < 19) return -1;
             SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US);
             f.setTimeZone(TimeZone.getTimeZone("UTC"));
             Date d = f.parse(iso.substring(0, 19));
-            return d != null && System.currentTimeMillis() - d.getTime() > 3 * 60_000L;
+            return d == null ? -1 : System.currentTimeMillis() - d.getTime();
         } catch (Exception e) {
-            return false;
+            return -1;
         }
     }
 }
