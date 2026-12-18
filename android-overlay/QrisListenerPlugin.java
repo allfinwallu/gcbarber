@@ -77,6 +77,7 @@ public class QrisListenerPlugin extends Plugin {
         String n = call.getString("name", "");
         getContext().getSharedPreferences("gcbarber_chat", Context.MODE_PRIVATE).edit()
                 .putString("me", n == null ? "" : n.trim().toLowerCase(Locale.ROOT)).apply();
+        GcFcm.daftarkan(getContext()); // kirim token FCM perangkat ini + nama pengguna ke Supabase
         call.resolve();
     }
 

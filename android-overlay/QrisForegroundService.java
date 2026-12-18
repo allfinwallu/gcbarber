@@ -8,11 +8,13 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -24,8 +26,10 @@ import android.util.Log;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -34,7 +38,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import okhttp3.Call;
+import okhttp3.Callback;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -60,7 +67,18 @@ public class QrisForegroundService extends Service {
     private static final int NOTIF_CHAT = 7732;
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private static final String PREF_CHAT = "gcbarber_chat";
+    private static final String K_LAST_CHAT = "chat_last_id";
+    private static final long CEK_STATUS_MS = 15_000L;   // pantau sambungan + susul pesan terlewat
+    private static final long BATAS_SEPI_MS = 70_000L;   // tanpa frame apa pun selama ini = sambungan mati diam-diam
+
     private OkHttpClient http;
+    private OkHttpClient httpRest;
+    private WifiManager.WifiLock wifiLock;
+    private volatile long frameTerakhir = SystemClock.elapsedRealtime();
+    private final AtomicBoolean mengambilChat = new AtomicBoolean(false);
+    private final AtomicBoolean ulangiAmbil = new AtomicBoolean(false);
+    private final java.util.Set<Long> chatDilihat = new java.util.LinkedHashSet<>();
     private WebSocket ws;
     private int ref = 0;
     private int gagalBeruntun = 0;
@@ -77,6 +95,16 @@ public class QrisForegroundService extends Service {
                     new Intent(c.getApplicationContext(), QrisForegroundService.class));
         } catch (Exception e) {
             Log.w(TAG, "mulai FGS ditolak sistem: " + e);
+        }
+    }
+
+    /** Dipanggil GcFcmService saat ada kiriman FCM: bangunkan service + langsung susul chat terbaru. */
+    public static void mulaiDariFcm(Context c) {
+        try {
+            ContextCompat.startForegroundService(c.getApplicationContext(),
+                    new Intent(c.getApplicationContext(), QrisForegroundService.class).putExtra("dari_fcm", true));
+        } catch (Exception e) {
+            Log.w(TAG, "mulai FGS dari FCM ditolak sistem: " + e);
         }
     }
 
@@ -98,6 +126,13 @@ public class QrisForegroundService extends Service {
                 .pingInterval(25, TimeUnit.SECONDS)
                 .readTimeout(0, TimeUnit.MILLISECONDS)
                 .build();
+        // Klien terpisah untuk REST: ada batas waktu, supaya panggilan tidak menggantung selamanya
+        httpRest = http.newBuilder()
+                .pingInterval(0, TimeUnit.MILLISECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .callTimeout(20, TimeUnit.SECONDS)
+                .build();
+        tahanWifi();
 
         cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
         netCb = new ConnectivityManager.NetworkCallback() {
@@ -112,12 +147,17 @@ public class QrisForegroundService extends Service {
             Log.w(TAG, "network callback gagal: " + e);
         }
         sambung();
+        main.removeCallbacks(pantau);
+        main.postDelayed(pantau, 5_000L);
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         tampilkanForeground();
         if (ws == null) sambung();
+        if (intent != null && intent.getBooleanExtra("dari_fcm", false)) ambilChatTerlewat();
+        main.removeCallbacks(pantau);
+        main.postDelayed(pantau, 5_000L);
         return START_STICKY;
     }
 
@@ -137,12 +177,50 @@ public class QrisForegroundService extends Service {
         ws = null;
         try { if (cm != null && netCb != null) cm.unregisterNetworkCallback(netCb); } catch (Exception ignored) {}
         if (wl != null && wl.isHeld()) wl.release();
+        try { if (wifiLock != null && wifiLock.isHeld()) wifiLock.release(); } catch (Exception ignored) {}
         jadwalRestart();
         super.onDestroy();
     }
 
     @Override
     public IBinder onBind(Intent intent) { return null; }
+
+    /** Menjaga WiFi tetap aktif saat layar mati (tanpa ini WiFi masuk mode hemat dan pesan tertunda sampai HP dibangunkan). */
+    @SuppressWarnings("deprecation")
+    private void tahanWifi() {
+        try {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+            if (wm == null) return;
+            int mode = Build.VERSION.SDK_INT >= 29
+                    ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                    : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+            wifiLock = wm.createWifiLock(mode, "gcbarber:wifi");
+            wifiLock.setReferenceCounted(false);
+            wifiLock.acquire();
+        } catch (Exception e) {
+            Log.w(TAG, "wifi lock gagal: " + e);
+        }
+    }
+
+    /** Tiap 15 dtk: putus-sambung kalau sambungan sepi (mati diam-diam), lalu susul chat yang terlewat lewat REST. */
+    private final Runnable pantau = new Runnable() {
+        @Override public void run() {
+            if (!jalan) return;
+            try {
+                if (ws != null && SystemClock.elapsedRealtime() - frameTerakhir > BATAS_SEPI_MS) {
+                    Log.w(TAG, "Realtime sepi > 70 dtk, sambung ulang");
+                    gagalBeruntun = 0;
+                    putusDanSambung();
+                } else if (ws == null) {
+                    sambung();
+                }
+                ambilChatTerlewat();
+            } catch (Exception e) {
+                Log.w(TAG, "pantau gagal: " + e);
+            }
+            main.postDelayed(this, CEK_STATUS_MS);
+        }
+    };
 
     // ---------- notifikasi permanen ----------
 
@@ -250,15 +328,18 @@ public class QrisForegroundService extends Service {
                     gabung(w, TOPIC_TX, "transactions");
                     gabung(w, TOPIC_CHAT, "chat_messages");
                     gagalBeruntun = 0;
+                    frameTerakhir = SystemClock.elapsedRealtime();
                     main.removeCallbacks(heartbeat);
                     main.postDelayed(heartbeat, 25_000L);
                     Log.i(TAG, "Realtime tersambung");
+                    ambilChatTerlewat(); // susul pesan yang masuk selama terputus
                 } catch (Exception e) {
                     Log.e(TAG, "join gagal", e);
                 }
             }
 
             @Override public void onMessage(WebSocket w, String text) {
+                frameTerakhir = SystemClock.elapsedRealtime();
                 try {
                     JSONObject o = new JSONObject(text);
                     String ev = o.optString("event");
@@ -328,28 +409,120 @@ public class QrisForegroundService extends Service {
 
     // ---------- chat grup ----------
 
-    /** Pesan chat dari orang lain: notifikasi heads-up + suara + getar + nyalakan layar (juga saat HP terkunci). */
+    /** Pesan chat realtime: diproses lewat jalur yang sama dengan pesan susulan (anti-dobel). */
     private void tanganiChat(JSONObject rec) {
         if (rec == null) return;
-        if (terlaluLama(rec.optString("created_at", ""))) return;
-        String pengirim = rec.optString("sender", "").trim();
-        String isi = rec.optString("body", "").trim();
-        if (isi.isEmpty()) return;
-        String saya = getSharedPreferences("gcbarber_chat", MODE_PRIVATE).getString("me", "");
-        if (!saya.isEmpty() && saya.equalsIgnoreCase(pengirim)) return; // pesan sendiri
+        List<JSONObject> l = new ArrayList<>();
+        l.add(rec);
+        prosesChat(l);
+    }
+
+    /** Ambil chat yang id-nya lebih baru dari yang terakhir diketahui (REST). Dipakai saat tersambung ulang & berkala. */
+    private void ambilChatTerlewat() {
+        if (!mengambilChat.compareAndSet(false, true)) { ulangiAmbil.set(true); return; } // sedang jalan: ulangi sesudahnya
+        try {
+            final SharedPreferences sp = getSharedPreferences(PREF_CHAT, MODE_PRIVATE);
+            final long last = sp.getLong(K_LAST_CHAT, 0L);
+            String dasar = "https://" + SUPABASE_REF + ".supabase.co/rest/v1/chat_messages";
+            String url = last <= 0
+                    ? dasar + "?select=id&order=id.desc&limit=1"
+                    : dasar + "?select=id,sender,body,created_at&id=gt." + last + "&order=id.asc&limit=20";
+            Request req = new Request.Builder().url(url).header("apikey", SUPABASE_KEY).build();
+            httpRest.newCall(req).enqueue(new Callback() {
+                @Override public void onFailure(Call call, IOException e) {
+                    mengambilChat.set(false);
+                    if (ulangiAmbil.getAndSet(false)) ambilChatTerlewat();
+                }
+
+                @Override public void onResponse(Call call, Response res) throws IOException {
+                    try (Response r = res) {
+                        if (!r.isSuccessful() || r.body() == null) return;
+                        JSONArray arr = new JSONArray(r.body().string());
+                        if (last <= 0) {
+                            // pemasangan pertama: jadikan pesan terbaru sebagai patokan, jangan bunyikan riwayat lama
+                            if (arr.length() > 0) {
+                                sp.edit().putLong(K_LAST_CHAT, arr.getJSONObject(0).optLong("id", 0L)).apply();
+                            }
+                            return;
+                        }
+                        List<JSONObject> l = new ArrayList<>();
+                        for (int i = 0; i < arr.length(); i++) l.add(arr.getJSONObject(i));
+                        if (!l.isEmpty()) prosesChat(l);
+                    } catch (Exception e) {
+                        Log.w(TAG, "ambil chat gagal: " + e);
+                    } finally {
+                        mengambilChat.set(false);
+                        if (ulangiAmbil.getAndSet(false)) ambilChatTerlewat();
+                    }
+                }
+            });
+        } catch (Exception e) {
+            mengambilChat.set(false);
+            Log.w(TAG, "ambil chat gagal: " + e);
+        }
+    }
+
+    /**
+     * Chat dari orang lain: notifikasi heads-up + suara + getar + nyalakan layar (juga saat HP terkunci).
+     * Beberapa pesan susulan digabung jadi satu notifikasi dan satu bunyi.
+     */
+    private synchronized void prosesChat(List<JSONObject> daftar) {
+        SharedPreferences sp = getSharedPreferences(PREF_CHAT, MODE_PRIVATE);
+        long last = sp.getLong(K_LAST_CHAT, 0L);
+        String saya = sp.getString("me", "");
+        List<JSONObject> untukSaya = new ArrayList<>();
+        for (JSONObject r : daftar) {
+            long id = r.optLong("id", 0L);
+            if (id > 0) {
+                if (!chatDilihat.add(id)) continue; // sudah diproses lewat jalur lain
+                if (chatDilihat.size() > 200) {
+                    java.util.Iterator<Long> it = chatDilihat.iterator();
+                    it.next();
+                    it.remove();
+                }
+                if (id > last) last = id;
+            }
+            String pengirim = r.optString("sender", "").trim();
+            String isi = r.optString("body", "").trim();
+            if (isi.isEmpty()) continue;
+            if (!saya.isEmpty() && saya.equalsIgnoreCase(pengirim)) continue; // pesan sendiri
+            untukSaya.add(r);
+        }
+        sp.edit().putLong(K_LAST_CHAT, last).apply();
+        if (untukSaya.isEmpty()) return;
         if (MainActivity.tampil) return; // aplikasi sedang dibuka: chat di dalam aplikasi sudah berbunyi sendiri
+
+        JSONObject akhir = untukSaya.get(untukSaya.size() - 1);
+        String pengirim = akhir.optString("sender", "").trim();
+        String isi = akhir.optString("body", "").trim();
+        String judul;
+        String detail;
+        if (untukSaya.size() == 1) {
+            judul = "💬 " + pengirim.toUpperCase(java.util.Locale.ROOT) + " — Chat GC Barber";
+            detail = isi;
+        } else {
+            judul = "💬 " + untukSaya.size() + " pesan baru — Chat GC Barber";
+            StringBuilder sb = new StringBuilder();
+            int mulai = Math.max(0, untukSaya.size() - 5);
+            for (int i = mulai; i < untukSaya.size(); i++) {
+                JSONObject r = untukSaya.get(i);
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(r.optString("sender", "").trim().toUpperCase(java.util.Locale.ROOT))
+                  .append(": ").append(r.optString("body", "").trim());
+            }
+            detail = sb.toString();
+        }
 
         try {
             Intent buka = new Intent(this, MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             int flag = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
             PendingIntent pi = PendingIntent.getActivity(this, 2, buka, flag);
-            String judul = "💬 " + pengirim.toUpperCase(java.util.Locale.ROOT) + " — Chat GC Barber";
             Notification n = new NotificationCompat.Builder(this, CHANNEL_CHAT)
                     .setSmallIcon(android.R.drawable.stat_notify_chat)
                     .setContentTitle(judul)
-                    .setContentText(isi)
-                    .setStyle(new NotificationCompat.BigTextStyle().bigText(isi))
+                    .setContentText(untukSaya.size() == 1 ? isi : pengirim.toUpperCase(java.util.Locale.ROOT) + ": " + isi)
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(detail))
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -363,7 +536,7 @@ public class QrisForegroundService extends Service {
             Log.w(TAG, "notifikasi chat gagal: " + e);
         }
         nyalakanLayar();
-        QrisAlerter.get(this).bunyiChat("chat-" + rec.optString("id", String.valueOf(System.nanoTime())));
+        QrisAlerter.get(this).bunyiChat("chat-" + akhir.optString("id", String.valueOf(System.nanoTime())));
     }
 
     /** Menyalakan layar sebentar (membangunkan HP dari tidur). */
