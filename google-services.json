@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "10956748162",
+    "project_id": "allwapoly-60be0",
+    "storage_bucket": "allwapoly-60be0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:10956748162:android:7568f73040b35e9cbc4b9b",
+        "android_client_info": {
+          "package_name": "Com.gcbarberkasir"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAbsa_AGYuGusUNq7nKelCF7is8FOm27xM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:10956748162:android:24d1155f8c0276d0bc4b9b",
+        "android_client_info": {
+          "package_name": "com.allwapoly.game"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAbsa_AGYuGusUNq7nKelCF7is8FOm27xM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:10956748162:android:b8606174a78005bfbc4b9b",
+        "android_client_info": {
+          "package_name": "com.gcbarber.kasir"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAbsa_AGYuGusUNq7nKelCF7is8FOm27xM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
