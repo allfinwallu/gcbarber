@@ -146,3 +146,55 @@ if (!gr.includes('android-signing')) {
     console.log('Ikon aplikasi & layar pembuka diganti dengan logo GC Barbershop');
   }
 }
+
+// 7) Firebase Cloud Messaging (FCM): pembangun HP saat chat masuk
+{
+  const gsSrc = 'google-services.json';
+  if (!fs.existsSync(gsSrc)) {
+    console.log('PERINGATAN: google-services.json tidak ada di folder utama repo -> FCM tidak aktif (APK tetap jalan).');
+  } else {
+    const gs = JSON.parse(fs.readFileSync(gsSrc, 'utf8'));
+    const paket = (gs.client || []).map((c) => c.client_info?.android_client_info?.package_name);
+    if (!paket.includes(cfg.appId)) {
+      throw new Error(
+        `google-services.json tidak punya aplikasi Android "${cfg.appId}" (isinya: ${paket.join(', ') || 'kosong'}). ` +
+        'Tambahkan aplikasi Android dengan package name persis itu di Firebase, unduh ulang google-services.json.');
+    }
+    fs.copyFileSync(gsSrc, 'android/app/google-services.json');
+    console.log('google-services.json disalin');
+  }
+
+  // library FCM
+  let g = fs.readFileSync(gradlePath, 'utf8');
+  if (!g.includes('firebase-messaging')) {
+    g = g.replace(/dependencies\s*\{/, "dependencies {\n    implementation 'com.google.firebase:firebase-messaging:24.1.0'");
+    console.log('firebase-messaging ditambahkan');
+  }
+  // plugin google-services (template Capacitor biasanya sudah punya; ini cadangan)
+  if (!g.includes('com.google.gms.google-services')) {
+    g += `\ntry {\n    def servicesJSON = file('google-services.json')\n    if (servicesJSON.text) {\n        apply plugin: 'com.google.gms.google-services'\n    }\n} catch(Exception e) {\n    logger.info("google-services.json tidak ditemukan")\n}\n`;
+  }
+  fs.writeFileSync(gradlePath, g);
+  const rootGradle = 'android/build.gradle';
+  let rg = fs.readFileSync(rootGradle, 'utf8');
+  if (!rg.includes('com.google.gms:google-services')) {
+    rg = rg.replace(/dependencies\s*\{/, "dependencies {\n        classpath 'com.google.gms:google-services:4.4.2'");
+    fs.writeFileSync(rootGradle, rg);
+    console.log('classpath google-services ditambahkan');
+  }
+
+  // service penerima FCM di manifest
+  let m = fs.readFileSync(manifestPath, 'utf8');
+  if (!m.includes('GcFcmService')) {
+    const svc = `
+        <service android:name=".GcFcmService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+`;
+    m = m.replace('</application>', svc + '    </application>');
+    fs.writeFileSync(manifestPath, m);
+    console.log('GcFcmService didaftarkan');
+  }
+}
