@@ -1,5 +1,6 @@
-// Edge Function: dipicu Database Webhook (INSERT di chat_messages) -> kirim FCM prioritas tinggi ke semua HP
-// kecuali milik pengirim. Pesan FCM hanya "pembangun"; isi chat diambil aplikasi sendiri.
+// Edge Function: dipicu Database Webhook (INSERT di chat_messages, transactions, qris_masuk) -> kirim FCM
+// prioritas tinggi ke HP. Chat: semua HP kecuali pengirim. Transaksi & QRIS: semua HP.
+// Pesan FCM hanya "pembangun"; isinya diambil aplikasi sendiri.
 // Secret yang dibutuhkan: FCM_SERVICE_ACCOUNT (isi lengkap file JSON service account Firebase).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { importPKCS8, SignJWT } from "npm:jose@5";
@@ -37,14 +38,20 @@ Deno.serve(async (req) => {
   try {
     if (!sa.private_key || !sa.client_email || !sa.project_id) return json({ error: "FCM_SERVICE_ACCOUNT belum diisi" }, 500);
     const p = await req.json();
-    if (p?.type !== "INSERT" || p?.table !== "chat_messages") return json({ ok: true, lewati: true });
+    const JENIS: Record<string, string> = { chat_messages: "chat", transactions: "tx", qris_masuk: "qris" };
+    const jenis = JENIS[String(p?.table ?? "")];
+    if (p?.type !== "INSERT" || !jenis) return json({ ok: true, lewati: true });
     const rec = p.record ?? {};
     const pengirim = String(rec.sender ?? "").trim().toLowerCase();
+    // Catatan "QRIS GoPay" sudah dibangunkan lewat tabel qris_masuk
+    if (jenis === "tx" && String(rec.service ?? "").trim().toLowerCase() === "qris gopay") {
+      return json({ ok: true, lewati: true });
+    }
 
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const { data: rows, error } = await db.from("fcm_tokens").select("token, who");
     if (error) throw error;
-    const tujuan = (rows ?? []).filter((r) => String(r.who).toLowerCase() !== pengirim);
+    const tujuan = (rows ?? []).filter((r) => jenis !== "chat" || String(r.who).toLowerCase() !== pengirim);
     if (!tujuan.length) return json({ ok: true, terkirim: 0 });
 
     const at = await accessToken();
@@ -58,8 +65,8 @@ Deno.serve(async (req) => {
         body: JSON.stringify({
           message: {
             token: t.token,
-            data: { type: "chat", id: String(rec.id ?? ""), sender: pengirim },
-            android: { priority: "HIGH", ttl: "3600s", collapse_key: "chat" },
+            data: { type: jenis, id: String(rec.id ?? "") },
+            android: { priority: "HIGH", ttl: "3600s", collapse_key: jenis },
           },
         }),
       });
