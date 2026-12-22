@@ -43,6 +43,16 @@ export function parsePeriod(text, today) {
   const [ty, tm] = today.split('-').map(Number);
   const mk = (start, end) => ({ start, end, label: labelRange({ start, end }) });
   if (/\bsemua (data|waktu|periode)\b|keseluruhan|seluruh data/.test(s)) return { start: '0000-01-01', end: '9999-12-31', label: 'Semua data' };
+  // Nominal uang ("80.000", "Rp 80000", "80 ribu") bukan tanggal: buang dulu.
+  s = s.replace(/rp\.?\s*\d[\d.,]*|\b\d{1,3}(?:\.\d{3})+\b|\b\d+(?:[.,]\d+)?\s*(?:ribu|rb|juta|jt)\b/g, ' ');
+  // Nama bulan atau tahun saja: "bulan november", "desember 2026", "tahun 2025".
+  const bl = /\b(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)\b(?:\s+(\d{4}))?/.exec(s);
+  if (bl && !new RegExp(`\\d\\s*${bl[1]}`).test(s) && !/\b(tanggal|tgl)\b|\d\s*(sampai|hingga|sd|s\/d|-)\s*\d/.test(s)) {
+    const m = MONTHS[bl[1]], y = bl[2] ? +bl[2] : (m > tm ? ty - 1 : ty);
+    return mk(iso(y, m, 1), iso(y, m, lastDay(y, m)));
+  }
+  const th = /\btahun\s+(20\d\d)\b/.exec(s);
+  if (th) return mk(iso(+th[1], 1, 1), iso(+th[1], 12, 31));
   let rel;
   if ((rel = /(\d{1,3})\s*hari\s*(?:terakhir|belakangan|ke belakang)/.exec(s))) { const n = Math.min(366, Math.max(1, +rel[1])); return mk(dayShift(today, -(n - 1)), today); }
   if ((rel = /(\d{1,2})\s*minggu\s*(?:terakhir|belakangan|ke belakang)/.exec(s))) { const n = Math.min(52, Math.max(1, +rel[1])); return mk(dayShift(today, -(7 * n - 1)), today); }

@@ -5,6 +5,8 @@ import { createOffice } from './officeEngine';
 import { createDirector, getScheduleStatus } from './officeScenes';
 import { localAnswer, todayStats, rp } from './officeBrain';
 import { diskusiKeuangan } from './keuangan';
+import { periodeAnswer } from './periodeAI';
+import Jawaban from './Jawaban';
 
 // Kantor AI GC Barber — kantor 3D isometrik yang hidup.
 // - Kapster asli menginput di aplikasi → Molan/Allfin (AI) memotong pelanggan → lapor Rina → Rina lapor Pak Budi → papan laporan.
@@ -274,7 +276,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
     try {
       const d = dataRef.current;
       const ctx = { transactions: d.transactions, expenses: d.expenses, savings: d.savings, employees: d.employees, today: d.today, role: d.role, me: d.me, canView: d.canView };
-      const local = diskusiKeuangan(ag, t, ctx, memoRef.current) || localAnswer(ag, t, ctx);
+      const local = periodeAnswer(ag, t, ctx, memoRef.current) || diskusiKeuangan(ag, t, ctx, memoRef.current) || localAnswer(ag, t, ctx);
       if (local) {
         await checked;
         addMsg(ag, 'ai', local.text, local.ok !== false);
@@ -441,7 +443,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
             )}
             {list.map((m, i) => (
               <div key={i} className={`flex ${m.from === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[92%] px-3 py-2 rounded-2xl text-xs whitespace-pre-wrap break-words ${m.from === 'user' ? 'bg-sky-500 text-black' : m.ok === false ? 'bg-red-950 text-red-200 border border-red-900' : 'bg-inner text-neutral-200 border border-neutral-800'}`}>{m.text}</div>
+                <div className={`max-w-[92%] px-3 py-2 rounded-2xl text-xs whitespace-pre-wrap break-words ${m.from === 'user' ? 'bg-sky-500 text-black' : m.ok === false ? 'bg-red-950 text-red-200 border border-red-900' : 'bg-inner text-neutral-200 border border-neutral-800'}`}>{m.from === 'user' ? m.text : <Jawaban text={m.text} />}</div>
               </div>
             ))}
             {loadingKey === agent && <p className="text-[11px] text-neutral-500">{current.label} sedang mengecek…</p>}
