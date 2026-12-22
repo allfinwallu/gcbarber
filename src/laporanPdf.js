@@ -250,7 +250,7 @@ export async function buatLaporanPdf(data) {
       [
         ['Owner', rpFmt(ks.OWNER.tunai), rpFmt(ks.OWNER.qris), rpFmt(ks.OWNER.total), String(ks.OWNER.count)],
         ['Kapster', rpFmt(ks.KAPSTER.tunai), rpFmt(ks.KAPSTER.qris), rpFmt(ks.KAPSTER.total), String(ks.KAPSTER.count)],
-        ['Umum (kebutuhan toko)', rpFmt(ks.UMUM.tunai), rpFmt(ks.UMUM.qris), rpFmt(ks.UMUM.total), String(ks.UMUM.count)],
+        ['Operasional Toko', rpFmt(ks.UMUM.tunai), rpFmt(ks.UMUM.qris), rpFmt(ks.UMUM.total), String(ks.UMUM.count)],
         { cells: ['Total', rpFmt(ks.OWNER.tunai + ks.KAPSTER.tunai + ks.UMUM.tunai), rpFmt(ks.OWNER.qris + ks.KAPSTER.qris + ks.UMUM.qris), rpFmt(k.exp), String(ks.OWNER.count + ks.KAPSTER.count + ks.UMUM.count)], bold: true, fill: C.goldLt },
       ]
     );

@@ -1385,7 +1385,7 @@ export default function App() {
       {},
       { "Keterangan": "  Pengeluaran Owner", "Tunai": r.kel.OWNER.tunai, "QRIS": r.kel.OWNER.qris, "Total": r.kel.OWNER.total },
       { "Keterangan": "  Pengeluaran Kapster (semua kapster)", "Tunai": r.kel.KAPSTER.tunai, "QRIS": r.kel.KAPSTER.qris, "Total": r.kel.KAPSTER.total },
-      { "Keterangan": "  Pengeluaran Umum (kebutuhan toko)", "Tunai": r.kel.UMUM.tunai, "QRIS": r.kel.UMUM.qris, "Total": r.kel.UMUM.total },
+      { "Keterangan": "  Pengeluaran Operasional Toko", "Tunai": r.kel.UMUM.tunai, "QRIS": r.kel.UMUM.qris, "Total": r.kel.UMUM.total },
       { "Keterangan": "Voucher pelanggan (jumlah voucher)", "Tunai": '', "QRIS": '', "Total": r.voucherCount },
       { "Keterangan": "Voucher pelanggan (total tunai, sudah termasuk di Pengeluaran)", "Tunai": r.voucherTotal, "QRIS": '', "Total": r.voucherTotal },
       {},
@@ -1443,7 +1443,7 @@ export default function App() {
     txData.push({ "Tanggal": "TOTAL PENGELUARAN", "Nominal": totalOut });
     txData.push({ "Tanggal": "PENDAPATAN BERSIH", "Nominal": totalIn - totalOut });
 
-    const KEL_LABEL = { OWNER: 'Owner', KAPSTER: 'Kapster', UMUM: 'Umum' };
+    const KEL_LABEL = { OWNER: 'Owner', KAPSTER: 'Kapster', UMUM: 'Operasional Toko' };
     const expSorted = [...r.exp].sort((x, y) => (x.date || '').localeCompare(y.date || '') || (x.expense_time || '').localeCompare(y.expense_time || ''));
     const expData = expSorted.map(e => ({
       "Tanggal": e.date, "Jam": e.expense_time || '-', "Kelompok": KEL_LABEL[expGroup(e)], "Oleh": expSpender(e),
@@ -1457,7 +1457,7 @@ export default function App() {
 
     // Sheet "Rekap Pengeluaran": total pengeluaran Owner, Kapster, Umum + perbandingan harian / mingguan / bulanan
     const rk = [];
-    rk.push(['REKAP TOTAL PENGELUARAN — OWNER, KAPSTER & UMUM']);
+    rk.push(['REKAP TOTAL PENGELUARAN — OWNER, KAPSTER & OPERASIONAL TOKO']);
     rk.push(['Periode', periodText]);
     rk.push([]);
     rk.push(['Kelompok', 'Oleh', 'Jumlah Item', 'Tunai', 'QRIS', 'Total']);
@@ -1471,7 +1471,7 @@ export default function App() {
     rk.push(['TOTAL SEMUA PENGELUARAN', '', r.exp.length, r.outT, r.outQ, totalOut]);
     rk.push([]);
     rk.push([`PERBANDINGAN PERIODE (acuan ${fmtTgl(selectedDate)})`]);
-    rk.push(['Periode', 'Rentang tanggal', 'Owner', 'Kapster', 'Umum', 'Total']);
+    rk.push(['Periode', 'Rentang tanggal', 'Owner', 'Kapster', 'Operasional Toko', 'Total']);
     withAtur(['harian', 'mingguan', 'bulanan'], range).forEach(pr => {
       const x = expSplit(pr, selectedDate);
       rk.push([periodName(pr), periodLabel(pr, selectedDate), x.owner, x.kapster, x.umum, x.total]);
@@ -1628,7 +1628,7 @@ export default function App() {
     m += `👑 Owner: ${rp(r.kel.OWNER.total)}\n`;
     m += `✂️ Kapster: ${rp(r.kel.KAPSTER.total)}\n`;
     r.perOrang.filter(o => o.kelompok === 'KAPSTER').forEach(o => { m += `   - ${o.name}: ${rp(o.total)}\n`; });
-    m += `🏪 Umum: ${rp(r.kel.UMUM.total)}\n`;
+    m += `🏪 Operasional Toko: ${rp(r.kel.UMUM.total)}\n`;
     if (exportRange === 'harian' && r.exp.length > 0) {
       m += `\n*Rincian pengeluaran:*\n`;
       const lst = [...r.exp].sort((x, y) => (x.expense_time || '').localeCompare(y.expense_time || ''));
@@ -1660,7 +1660,7 @@ export default function App() {
     withAtur(['harian', 'mingguan', 'bulanan'], exportRange).forEach(pr => {
       const x = expSplit(pr, selectedDate);
       m += `${periodName(pr)} (${periodLabel(pr, selectedDate)}): ${rp(x.total)}\n`;
-      m += `   Owner ${rp(x.owner)} | Kapster ${rp(x.kapster)} | Umum ${rp(x.umum)}\n`;
+      m += `   Owner ${rp(x.owner)} | Kapster ${rp(x.kapster)} | Operasional ${rp(x.umum)}\n`;
     });
 
     window.open(`https://wa.me/?text=${encodeURIComponent(m)}`, '_blank');
@@ -1807,7 +1807,7 @@ export default function App() {
     const ownerEx = ex.filter(e => expSpender(e) === 'OWNER');
     if (ownerEx.length > 0) cols.push({ key: '__owner', label: 'OWNER', d: calc([], ownerEx, null) });
     const umumEx = ex.filter(e => expSpender(e) === 'UMUM');
-    if (umumEx.length > 0) cols.push({ key: '__umum', label: 'UMUM', d: calc([], umumEx, null) });
+    if (umumEx.length > 0) cols.push({ key: '__umum', label: 'OPERASIONAL', d: calc([], umumEx, null) });
     const totalD = calc(tx, ex, tab);
     cols.push({ key: '__total', label: 'TOTAL', d: totalD, isTotal: true });
 
@@ -1850,7 +1850,7 @@ export default function App() {
           </table>
         </div>
         <p className="text-[10px] text-neutral-500">
-          Rumus: total pendapatan (tunai + QRIS) − pendapatan QRIS − pengeluaran tunai − tabungan = uang tunai di laci. Tabungan tanpa nama (Umum) dibagi rata ke semua kapster aktif. Pengeluaran yang dibayar QRIS (Rp {totalD.outQ.toLocaleString()}) tidak mengurangi laci. Kolom OWNER / UMUM muncul jika ada pengeluaran atas nama owner / umum.
+          Rumus: total pendapatan (tunai + QRIS) − pendapatan QRIS − pengeluaran tunai − tabungan = uang tunai di laci. Tabungan tanpa nama (Umum) dibagi rata ke semua kapster aktif. Pengeluaran yang dibayar QRIS (Rp {totalD.outQ.toLocaleString()}) tidak mengurangi laci. Kolom OWNER / OPERASIONAL muncul jika ada pengeluaran owner / operasional toko.
         </p>
       </div>
     );
@@ -2923,7 +2923,7 @@ export default function App() {
                       className="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-2.5 text-xs text-white outline-none capitalize"
                     >
                       <option value="owner">Owner</option>
-                      <option value="umum">Umum (kebutuhan toko)</option>
+                      <option value="umum">Operasional Toko</option>
                       {employees.map(emp => (
                         <option key={emp.name} value={emp.name}>{emp.name.toUpperCase()}</option>
                       ))}
@@ -3202,7 +3202,7 @@ export default function App() {
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="text-neutral-400 text-left">
-                            <th className="py-2">Periode</th><th className="py-2 text-right">Owner</th><th className="py-2 text-right">Kapster</th><th className="py-2 text-right">Umum</th><th className="py-2 text-right">Total</th>
+                            <th className="py-2">Periode</th><th className="py-2 text-right">Owner</th><th className="py-2 text-right">Kapster</th><th className="py-2 text-right">Operasional</th><th className="py-2 text-right">Total</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -3230,7 +3230,7 @@ export default function App() {
                           <p className="text-[11px] font-bold text-neutral-400 uppercase">Per orang ({pn(kasFilter)})</p>
                           {names.map(n => (
                             <div key={n} className="flex justify-between text-xs bg-inner border border-neutral-800 rounded-lg px-3 py-2">
-                              <span className="text-white">{n === 'OWNER' ? 'OWNER' : n === 'UMUM' ? 'UMUM' : `Kapster ${n}`}</span>
+                              <span className="text-white">{n === 'OWNER' ? 'OWNER' : n === 'UMUM' ? 'OPERASIONAL TOKO' : `Kapster ${n}`}</span>
                               <span className="font-bold text-red-400">Rp {per[n].toLocaleString()}</span>
                             </div>
                           ))}
@@ -3320,7 +3320,7 @@ export default function App() {
                           className="bg-inner border border-neutral-800 rounded-xl p-3 text-xs text-white capitalize outline-none"
                         >
                           <option value="owner">Pengeluaran Owner</option>
-                          <option value="umum">Pengeluaran Umum</option>
+                          <option value="umum">Pengeluaran Operasional Toko</option>
                           {employees.map(emp => (
                             <option key={emp.name} value={emp.name}>Pengeluaran {emp.name.toUpperCase()}</option>
                           ))}

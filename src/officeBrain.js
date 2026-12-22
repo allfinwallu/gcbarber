@@ -87,7 +87,7 @@ const pctOf = (emp) => (emp ? parseFloat(String(emp.ratio || '').split('/')[0]) 
 export const expSpender = (e) => { const m = /^\[([^\]|]+)(\|[^\]]*)?\]/.exec(e.description || ''); return m ? m[1].trim().toUpperCase() : 'OWNER'; };
 export const expMethod = (e) => (/^\[[^\]]*\|QRIS\]/i.test(e.description || '') ? 'QRIS' : 'Tunai');
 export const expReason = (e) => (e.description || '').replace(/^\[[^\]]*\]\s*/, '').trim() || '(tanpa keterangan)';
-const expGroup = (e) => { const n = expSpender(e); return n === 'OWNER' ? 'Owner' : n === 'UMUM' ? 'Umum (kebutuhan toko)' : 'Kapster'; };
+const expGroup = (e) => { const n = expSpender(e); return n === 'OWNER' ? 'Owner' : n === 'UMUM' ? 'Operasional Toko' : 'Kapster'; };
 
 export function todayStats(transactions, expenses, today) {
   const tx = transactions.filter((t) => String(t.date).slice(0, 10) === today);
@@ -174,7 +174,7 @@ export function budiAnswer(text, ctx) {
   if (RECORDLIKE.test(low) || /\b(catat|tambah|input|simpan)\b/.test(low)) return null;
   // Pertanyaan tentang tabungan (setoran / pengambilan / saldo / target) dijawab Pak Budi dari data tabungan.
   if (/(tabung|nabung|celengan)/.test(low)) return tabunganAnswer(text, ctx);
-  const wantsExp = /\b(pengeluaran|biaya|keluar|belanja|alasan|voucher|detail|rincian|rekap|laporan|kas)\b/.test(low);
+  const wantsExp = /\b(pengeluaran|biaya|keluar|belanja|alasan|voucher|detail|rincian|rekap|laporan|kas|operasional)\b/.test(low);
   if (!wantsExp) return null;
   const per = parsePeriod(low, ctx.today);
   const range = per || { start: ctx.today, end: ctx.today, label: fmtTgl(ctx.today) };
@@ -194,12 +194,12 @@ export function budiAnswer(text, ctx) {
     Object.entries(groups).forEach(([g, l]) => lines.push(`• ${g}: ${rp(sum(l))} (${l.length}x)`));
     const who = {};
     ex.forEach((e) => { const n = expSpender(e); who[n] = (who[n] || 0) + (Number(e.amount) || 0); });
-    if (Object.keys(who).length > 1) lines.push('Per orang: ' + Object.entries(who).sort((a, b) => b[1] - a[1]).map(([n, v]) => `${n} ${rp(v)}`).join(', '));
+    if (Object.keys(who).length > 1) lines.push('Per orang: ' + Object.entries(who).sort((a, b) => b[1] - a[1]).map(([n, v]) => `${n === 'UMUM' ? 'OPERASIONAL TOKO' : n} ${rp(v)}`).join(', '));
     lines.push('', 'Rincian lengkap (tanggal • jam • oleh • alasan • jumlah):');
     const MAX = 40;
     ex.slice(0, MAX).forEach((e, i) => {
       const v = /^\[[^\]]*\]\s*VOUCHER PELANGGAN/i.test(e.description || '');
-      lines.push(`${i + 1}. ${fmtTgl(String(e.date).slice(0, 10), false)} ${e.expense_time || ''} • ${expSpender(e)} • ${v ? '🎟️ ' : ''}${expReason(e)} • ${rp(e.amount)}${expMethod(e) === 'QRIS' ? ' (QRIS)' : ''}`);
+      lines.push(`${i + 1}. ${fmtTgl(String(e.date).slice(0, 10), false)} ${e.expense_time || ''} • ${expSpender(e) === 'UMUM' ? 'TOKO' : expSpender(e)} • ${v ? '🎟️ ' : ''}${expReason(e)} • ${rp(e.amount)}${expMethod(e) === 'QRIS' ? ' (QRIS)' : ''}`);
     });
     if (ex.length > MAX) lines.push(`… dan ${ex.length - MAX} catatan lain (lihat tab Kas untuk lengkapnya).`);
   }

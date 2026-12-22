@@ -4,6 +4,7 @@ import { supabase } from './supabaseClient';
 import { createOffice } from './officeEngine';
 import { createDirector, getScheduleStatus } from './officeScenes';
 import { localAnswer, todayStats, rp } from './officeBrain';
+import { diskusiKeuangan } from './keuangan';
 
 // Kantor AI GC Barber — kantor 3D isometrik yang hidup.
 // - Kapster asli menginput di aplikasi → Molan/Allfin (AI) memotong pelanggan → lapor Rina → Rina lapor Pak Budi → papan laporan.
@@ -13,11 +14,11 @@ import { localAnswer, todayStats, rp } from './officeBrain';
 
 const AGENTS = [
   { key: 'rina', label: 'Rina', role: 'Kasir', hint: 'Contoh: penghasilan molan tanggal 1 sampai 4 desember',
-    quick: ['Penghasilan hari ini', 'Bagi hasil minggu ini', 'Penghasilan bulan ini'] },
+    quick: ['Penghasilan hari ini', 'Bagi hasil minggu ini', 'Penghasilan bulan ini', 'Pendapatan bersih hari ini'] },
   { key: 'budi', label: 'Pak Budi', role: 'Akuntan', hint: 'Contoh: detail pengeluaran bulan ini / tabungan bulan ini',
-    quick: ['Detail pengeluaran hari ini', 'Pengeluaran bulan ini', 'Rekap minggu ini', 'Tabungan bulan ini', 'Pengambilan tabungan', 'Saldo tabungan'] },
-  { key: 'bima', label: 'Bima', role: 'Admin', hint: 'Contoh: siapa saja yang sudah dicukur hari ini', quick: ['Siapa saja yang dicukur hari ini'] },
-  { key: 'sari', label: 'Sari', role: 'Layanan', hint: 'Contoh: daftar harga layanan', quick: ['Daftar harga layanan'] },
+    quick: ['Detail pengeluaran hari ini', 'Pengeluaran bulan ini', 'Rekap minggu ini', 'Tabungan bulan ini', 'Pengambilan tabungan', 'Saldo tabungan', 'Pendapatan bersih hari ini'] },
+  { key: 'bima', label: 'Bima', role: 'Admin', hint: 'Contoh: siapa saja yang sudah dicukur hari ini', quick: ['Siapa saja yang dicukur hari ini', 'Pendapatan bersih hari ini'] },
+  { key: 'sari', label: 'Sari', role: 'Layanan', hint: 'Contoh: daftar harga layanan', quick: ['Daftar harga layanan', 'Pendapatan bersih hari ini'] },
 ];
 
 const BARBERS = [{ key: 'molan', label: 'Molan' }, { key: 'allfin', label: 'Allfin' }];
@@ -87,6 +88,7 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
 
   // data terbaru untuk adegan & jawaban (tanpa membuat ulang kantor)
   const dataRef = useRef({});
+  const memoRef = useRef({}); // periode diskusi keuangan terakhir
   dataRef.current = { transactions, expenses, savings, employees, today: todayStr, role, me, canView };
   const pickRef = useRef(null);
 
@@ -271,7 +273,8 @@ export default function KantorAI({ role, pin, me, onSaved, onClose, transactions
     if (dir) dir.ask(ag, () => checkedRes()); else checkedRes();
     try {
       const d = dataRef.current;
-      const local = localAnswer(ag, t, { transactions: d.transactions, expenses: d.expenses, savings: d.savings, employees: d.employees, today: d.today, role: d.role, me: d.me, canView: d.canView });
+      const ctx = { transactions: d.transactions, expenses: d.expenses, savings: d.savings, employees: d.employees, today: d.today, role: d.role, me: d.me, canView: d.canView };
+      const local = diskusiKeuangan(ag, t, ctx, memoRef.current) || localAnswer(ag, t, ctx);
       if (local) {
         await checked;
         addMsg(ag, 'ai', local.text, local.ok !== false);
